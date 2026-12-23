@@ -26,6 +26,7 @@ struct CatalogRow {
     std::string transportUrl;
     std::vector<MetaItem> items;
     int sortOrder = 0;
+    bool watching = false; // the Continue Watching row
 };
 
 class AddonManager {

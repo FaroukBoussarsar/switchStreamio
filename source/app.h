@@ -134,6 +134,8 @@ private:
     void renderEmpty(Icon icon, const std::string& title, const std::string& hint);
     void openItem(const MetaItem& item, const std::string& originUrl, const std::string& originName);
     void toggleLibrary(const MetaItem& item);
+    const MetaItem* watchedSelection() const; // the selected title when it can be removed from the watched ones
+    void clearWatched(const MetaItem& item);
 
     // Run a short background job; finished threads are reaped on the next call
     struct Task {

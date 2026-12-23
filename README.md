@@ -65,7 +65,7 @@ It needs no Google account, but it does need an [Invidious](https://invidious.io
 2. The guide's setup only accepts connections from the same computer. To reach it from the Switch, change `127.0.0.1:3000:3000` to `3000:3000` under `ports`.
 3. In SwitchStream open **YouTube**, press `[Y]` and enter the computer's address, for example `192.168.1.20:3000`.
 
-A public Invidious server also works if its owner left the API on, but that owner can see what you search and watch. YouTube sometimes blocks these servers; when a video won't open, the app shows the server's own error message.
+Public Invidious servers rarely work, because almost all of them refuse apps. If you find one that accepts them, that owner can see what you search and watch. YouTube sometimes blocks these servers; when a video won't open, the app shows the server's own error message.
 
 ---
 
@@ -90,6 +90,7 @@ A public Invidious server also works if its owner left the API on, but that owne
 ### 📌 Continue Watching Pinned at the Top
 - **Prominent Top Placement**: The "Recently Watched" row is pinned directly at the top of the Home feed for instant access to your active shows and movies.
 - **Visual Progress & Time Remaining**: Displays colored progress bars and exact runtime left (e.g. `Movie • 75m left`).
+- **Remove a Title**: Select it and press `[-]` (or hold it on the touch screen). In the Library, `[-]` does the same for any watched title. Titles you added to your library stay there.
 - **One-Click Resume**: Click `[A]` on any recently watched item to resume playback exactly where you left off.
 
 ### 🌏 C-Drama & K-Drama Addon Support

@@ -127,6 +127,7 @@ static bool fetch(HttpClient& http, const std::string& url, rapidjson::Document&
     if (res.ok() && !doc.HasParseError()) return true;
     if (res.statusCode <= 0) error = "Could not reach the YouTube server";
     else if (res.ok()) error = "That address is not an Invidious server, or its API is turned off";
+    else if (res.statusCode == 401 || res.statusCode == 403) error = "This YouTube server does not let apps use it. Try another one, or run your own";
     else error = "The YouTube server answered with error " + std::to_string(res.statusCode);
     return false;
 }

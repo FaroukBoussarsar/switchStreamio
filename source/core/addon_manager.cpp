@@ -2,6 +2,7 @@
 // Addon Manager — Implementation
 // ─────────────────────────────────────────────
 
+#include "json_file.h"
 #include "addon_manager.h"
 #include "addon_client.h"
 
@@ -24,16 +25,8 @@ AddonManager::AddonManager(AddonClient& client, AddonClient& homeClient)
     : m_client(client), m_homeClient(homeClient) {}
 
 bool AddonManager::loadConfig(const std::string& configPath) {
-    std::ifstream file(configPath);
-    if (!file.is_open()) return false;
-
-    std::string content((std::istreambuf_iterator<char>(file)),
-                         std::istreambuf_iterator<char>());
-    file.close();
-
     Document doc;
-    doc.Parse(content.c_str());
-    if (doc.HasParseError() || !doc.IsObject()) return false;
+    if (!loadJsonFile(configPath, doc)) return false;
 
     {
         std::lock_guard<std::mutex> lock(m_addonsMutex);
@@ -459,11 +452,7 @@ bool AddonManager::saveConfig(const std::string& configPath) const {
     writer.EndArray();
     writer.EndObject();
 
-    std::ofstream file(configPath);
-    if (!file.is_open()) return false;
-    file << sb.GetString();
-    file.close();
-    return true;
+    return saveJsonFile(configPath, sb.GetString());
 }
 
 std::vector<InstalledAddon> AddonManager::getAddons() const {

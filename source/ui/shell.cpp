@@ -213,6 +213,28 @@ void App::toggleLibrary(const MetaItem& item) {
     toast(item.name + (saved && saved->bookmarked ? " added to your library" : " removed from your library"));
 }
 
+// Titles in Continue Watching, and watched ones in the library
+const MetaItem* App::watchedSelection() const {
+    if (m_zone != Zone::CONTENT) return nullptr;
+    if (m_screen == Screen::HOME && m_homeRowIndex < (int)m_cachedDisplayCatalogs.size()) {
+        const CatalogRow& row = m_cachedDisplayCatalogs[m_homeRowIndex];
+        if (row.watching && m_homeColIndex < (int)row.items.size()) return &row.items[m_homeColIndex];
+    }
+    if (m_screen == Screen::LIBRARY && m_libraryIndex < (int)m_libraryView.size()) {
+        const LibraryItem* saved = m_library.getItem(m_libraryView[m_libraryIndex].id);
+        if (saved && saved->progress > 0) return &m_libraryView[m_libraryIndex];
+    }
+    return nullptr;
+}
+
+void App::clearWatched(const MetaItem& item) {
+    m_library.clearProgress(item.id);
+    m_library.save(LIB_FILE);
+    m_libraryDirty = true;
+    m_homeDisplayDirty = true;
+    toast(item.name + " removed from watched");
+}
+
 // ─── Background jobs ─────────────────────────
 
 void App::runTask(std::function<void()> fn) {
@@ -363,6 +385,9 @@ void App::handleUiInput(u64 kDown) {
     }
     if (kDown & HidNpadButton_ZL) return cycleFilter(-1);
     if (kDown & HidNpadButton_ZR) return cycleFilter(1);
+    if (kDown & HidNpadButton_Minus) {
+        if (const MetaItem* item = watchedSelection()) return clearWatched(MetaItem(*item));
+    }
     if ((kDown & HidNpadButton_Minus) && m_screen == Screen::HOME) {
         toast("Refreshing the board");
         refreshHome();
@@ -596,8 +621,11 @@ void App::renderHints() {
             if (m_searchQuery.empty()) hints = {{"A", "Search again"}, {"X", "Forget"}, {"Y", "Search"}};
             else hints = {{"A", "Open"}, {"X", "Library"}, {"Y", "New search"}, {"ZL/ZR", "Type"}};
             break;
-        case Screen::HOME: hints = {{"A", "Open"}, {"X", "Library"}, {"Y", "Search"}, {"ZL/ZR", "Type"}, {"-", "Refresh"}}; break;
-        default: hints = {{"A", "Open"}, {"X", "Library"}, {"Y", "Search"}, {"ZL/ZR", "Filter"}}; break;
+        case Screen::HOME: hints = {{"A", "Open"}, {"X", "Library"}, {"Y", "Search"}, {"ZL/ZR", "Type"}, {"-", watchedSelection() ? "Remove from watched" : "Refresh"}}; break;
+        default:
+            hints = {{"A", "Open"}, {"X", "Library"}, {"Y", "Search"}, {"ZL/ZR", "Filter"}};
+            if (watchedSelection()) hints.push_back({"-", "Remove from watched"});
+            break;
         }
         hints.push_back({"L/R", "Section"});
     }

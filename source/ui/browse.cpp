@@ -208,6 +208,7 @@ const std::vector<CatalogRow>& App::getHomeDisplayCatalogs() {
 
     CatalogRow watching;
     watching.catalogName = "Continue Watching";
+    watching.watching = true;
     for (const auto& item : m_library.getContinueWatching(15)) {
         if (!wanted(item.type)) continue;
         MetaItem meta;
@@ -339,6 +340,7 @@ void App::renderHome() {
                 m_homeColIndex = c;
                 const CatalogRow& tapped = m_cachedDisplayCatalogs[r];
                 if (open) openItem(tapped.items[c], tapped.transportUrl, tapped.addonName);
+                else if (tapped.watching) clearWatched(MetaItem(tapped.items[c]));
                 else toggleLibrary(tapped.items[c]);
             };
             hit(x, py, posterW, posterW * 3 / 2 + 30, [withItem]() { withItem(true); }, [withItem]() { withItem(false); });

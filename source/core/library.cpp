@@ -2,6 +2,7 @@
 // Library — Implementation
 // ─────────────────────────────────────────────
 
+#include "json_file.h"
 #include "library.h"
 
 #include <rapidjson/document.h>
@@ -16,16 +17,8 @@ namespace ss {
 using namespace rapidjson;
 
 bool Library::load(const std::string& path) {
-    std::ifstream file(path);
-    if (!file.is_open()) return false;
-
-    std::string content((std::istreambuf_iterator<char>(file)),
-                         std::istreambuf_iterator<char>());
-    file.close();
-
     Document doc;
-    doc.Parse(content.c_str());
-    if (doc.HasParseError() || !doc.IsObject()) return false;
+    if (!loadJsonFile(path, doc)) return false;
 
     m_items.clear();
 
@@ -71,11 +64,7 @@ bool Library::save(const std::string& path) const {
     writer.EndArray();
     writer.EndObject();
 
-    std::ofstream file(path);
-    if (!file.is_open()) return false;
-    file << sb.GetString();
-    file.close();
-    return true;
+    return saveJsonFile(path, sb.GetString());
 }
 
 void Library::updateProgress(const std::string& id, const std::string& type,
@@ -89,6 +78,17 @@ void Library::updateProgress(const std::string& id, const std::string& type,
     item.videoId = videoId;
     item.progress = progress;
     item.lastWatched = static_cast<int64_t>(std::time(nullptr));
+}
+
+void Library::clearProgress(const std::string& id) {
+    auto it = m_items.find(id);
+    if (it == m_items.end()) return;
+    if (!it->second.bookmarked) {
+        m_items.erase(it);
+        return;
+    }
+    it->second.progress = 0.0; // lastWatched stays: it orders the library
+    it->second.videoId.clear();
 }
 
 void Library::toggleBookmark(const std::string& id, const std::string& type,

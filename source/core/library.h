@@ -25,6 +25,9 @@ public:
                         const std::string& name, const std::string& poster,
                         const std::string& videoId, double progress);
 
+    // Forget that an item was watched; bookmarked items stay in the library
+    void clearProgress(const std::string& id);
+
     // Toggle bookmark
     void toggleBookmark(const std::string& id, const std::string& type,
                         const std::string& name, const std::string& poster);
