@@ -259,6 +259,7 @@ bool App::init() {
     importAddonFile();
     loadSearchHistory();
     loadQueries(YOUTUBE_FILE, m_ytHistory);
+    loadChannels();
 
     // QA Control: check if more than 5 stream addons are enabled on app open
     if (m_addonManager.getEnabledStreamAddonCount() > 5 &&

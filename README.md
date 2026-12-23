@@ -53,6 +53,12 @@ Addons that need configuring (debrid keys and so on) must be configured in a bro
 
 The **YouTube** section shows popular videos and searches YouTube, with filters for sort order, date and length. Press `[Y]` to search or to enter a video link. In the player, `[ZL]` changes the quality (up to 1080p). Watched videos appear in Continue Watching and can be added to the library.
 
+**Following channels** works on the console, without an account:
+
+- Press `[-]` on any video (or tap the channel name under it) to open its channel, then `[-]` again to follow it. To find a channel by name, search and change the *Videos* filter to *Channels*; `[X]` follows the selected one.
+- The section then opens on **My channels**. Pick one to see its videos, or use `[ZL]` / `[ZR]` to switch to **New videos**, the latest from every channel you follow.
+- The list is kept in `sdmc:/switch/switchstream/youtube_channels.txt`.
+
 It needs no Google account, but it does need an [Invidious](https://invidious.io) server, a free YouTube front end that finds the video links for the console:
 
 1. Run Invidious on a computer on your network, following its [installation guide](https://docs.invidious.io/installation/). Set up *Invidious companion* too, because videos don't play without it.
@@ -131,7 +137,7 @@ A public Invidious server also works if its owner left the API on, but that owne
 | **[ZL] / [ZR]** | All / Detail | Change the first filter / Filter streams by addon |
 | **Up** from the first row | All | Move to the filter bar |
 | **Left** from the first column | All | Move to the side menu |
-| **[-]** | Board | Reload the board |
+| **[-]** | Board / YouTube | Reload the board / Open the channel, then follow it |
 | **[+]** | All | Safely exit SwitchStream |
 
 ### In-Player Playback Controls

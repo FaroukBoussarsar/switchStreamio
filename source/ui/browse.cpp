@@ -90,8 +90,12 @@ void App::renderGrid(const std::vector<MetaItem>& items, int& index, int x, int 
                 onOpen(i);
             },
             [this, &items, i]() {
-                if (i < (int)items.size()) toggleLibrary(items[i]);
+                if (i < (int)items.size()) toggleLibrary(MetaItem(items[i]));
             });
+        if (wide && !items[i].channelId.empty() && items[i].id.rfind("ytv:", 0) == 0) {
+            // The line under the title names the channel: tapping it opens the channel
+            hit(cx, cy + posterW * 9 / 16 + 26, posterW, 28, [this, item = items[i]]() { openChannel(item); });
+        }
     }
     clearClip();
     drawScrollbar(m_scroll, x + w + 14, y + 12, h - 24);
@@ -984,11 +988,12 @@ void App::inputContent(u64 kDown) {
         if (x) toggleLibrary(m_searchView[m_searchIndex]);
         break;
     case Screen::YOUTUBE:
-        if (!moveGrid(kDown, m_ytIndex, (int)m_ytItems.size(), 4)) leave();
-        if (a && !m_ytError.empty()) loadYouTube(!m_ytItems.empty());
-        else if (m_ytIndex < (int)m_ytItems.size()) {
-            if (a) openItem(m_ytItems[m_ytIndex], "", "YouTube");
-            if (x) toggleLibrary(m_ytItems[m_ytIndex]);
+        if (!moveGrid(kDown, m_yt.index, (int)m_yt.items.size(), 4)) leave();
+        if (a && !m_yt.error.empty()) loadYouTube(!m_yt.items.empty());
+        else if (m_yt.index < (int)m_yt.items.size()) {
+            const MetaItem item = m_yt.items[m_yt.index]; // copy: these change the list
+            if (a) openItem(item, "", "YouTube");
+            else if (x) toggleLibrary(item);
         }
         break;
     case Screen::LIBRARY:

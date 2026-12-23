@@ -103,6 +103,9 @@ struct MetaItem {
     std::vector<std::string> cast;
     std::vector<Video> videos; // episodes for series
     std::string addonName;     // Source addon for search results
+    std::string channelId;     // YouTube videos: the channel they belong to
+    std::string channelName;
+    int64_t published = 0;     // YouTube videos: unix timestamp
 };
 
 // ─── Stream Objects ──────────────────────────

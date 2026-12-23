@@ -362,7 +362,7 @@ std::vector<App::Setting> App::buildSettings() {
     text("YouTube server", "Invidious server used by the YouTube section.", m.getYouTubeServer(),
          "Invidious server (e.g. 192.168.1.20:3000)", [this, &m](const std::string& v) {
              m.setYouTubeServer(youtube::normalizeServer(v));
-             m_ytStarted = false;
+             resetYouTube();
          });
     toggle("Hardware decoding", "Decode video on the GPU. Recommended.", m.getHwDecode(), [this, &m](bool on) {
         m.setHwDecode(on);

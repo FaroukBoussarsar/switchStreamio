@@ -201,24 +201,45 @@ private:
     void rebuildSearchView();
 
     // YouTube
+    enum class YouTubeView { CHANNELS, FEED, POPULAR, SEARCH, CHANNEL }; // the first three match the "browse" filter
+    struct YouTubeList {
+        YouTubeView view = YouTubeView::POPULAR;
+        std::string query;
+        MetaItem channel; // CHANNEL view
+        std::vector<MetaItem> items;
+        std::string error, next;
+        int index = 0, page = 0;
+        bool started = false, end = false;
+    };
     struct YouTubePage {
         int gen = 0;
         std::vector<MetaItem> items;
-        std::string error;
+        std::string error, next;
     };
     void drawVideoCard(const MetaItem& item, int x, int y, int w, bool selected);
+    void showYouTube(YouTubeView view);
     void loadYouTube(bool nextPage);
+    void resetYouTube();
     void searchYouTube(const std::string& query);
     void promptYouTube();
     void promptYouTubeServer();
     void openYouTube(const std::string& videoId, const MetaItem* item);
+    void openChannel(const MetaItem& item);
+    bool leaveChannel(); // false when no channel page is open
+    void youTubeMinus();
+    bool followsChannel(const std::string& channelId) const;
+    void toggleFollow(const MetaItem& item);
+    void loadChannels();
+    void saveChannels();
     void cancelYouTube();
     void updateYouTube();
-    std::string m_ytQuery, m_ytError;
+    YouTubeList m_yt;
+    std::vector<YouTubeList> m_ytBack;  // lists to return to from a channel page
+    std::vector<MetaItem> m_ytChannels; // followed channels, A to Z
+    std::vector<MetaItem> m_ytChannelInfo; // looked up in the background, guarded by m_ytMutex
     std::vector<std::string> m_ytHistory;
-    std::vector<MetaItem> m_ytItems;
-    int m_ytIndex = 0, m_ytPage = 0, m_ytSort = 0, m_ytDate = 0, m_ytDuration = 0;
-    bool m_ytStarted = false, m_ytLoading = false, m_ytEnd = false;
+    int m_ytSort = 0, m_ytDate = 0, m_ytDuration = 0, m_ytKind = 0, m_ytChannelSort = 0;
+    bool m_ytLoading = false;
     bool m_ytOpening = false, m_ytOpenOwnsMeta = false;
     MetaItem m_ytOpenItem;
     Screen m_ytReturn = Screen::YOUTUBE; // where the player goes back to after a YouTube video
@@ -553,6 +574,7 @@ private:
     static constexpr const char* LOG_FILE    = "sdmc:/switch/switchstream/log.txt";
     static constexpr const char* SEARCH_FILE = "sdmc:/switch/switchstream/search_history.txt";
     static constexpr const char* YOUTUBE_FILE = "sdmc:/switch/switchstream/youtube_history.txt";
+    static constexpr const char* CHANNEL_FILE = "sdmc:/switch/switchstream/youtube_channels.txt";
     static constexpr const char* ADDON_FILE  = "sdmc:/switch/switchstream/custom_addons.txt";
 #else
     static constexpr const char* DATA_DIR    = "./switchstream_data/";
@@ -563,6 +585,7 @@ private:
     static constexpr const char* LOG_FILE    = "./switchstream_data/log.txt";
     static constexpr const char* SEARCH_FILE = "./switchstream_data/search_history.txt";
     static constexpr const char* YOUTUBE_FILE = "./switchstream_data/youtube_history.txt";
+    static constexpr const char* CHANNEL_FILE = "./switchstream_data/youtube_channels.txt";
     static constexpr const char* ADDON_FILE  = "./switchstream_data/custom_addons.txt";
 #endif
 

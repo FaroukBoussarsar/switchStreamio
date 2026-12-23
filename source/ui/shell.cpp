@@ -174,6 +174,7 @@ void App::goTo(Screen screen) {
 
 void App::openItem(const MetaItem& item, const std::string& originUrl, const std::string& originName) {
     if (item.id.rfind(youtube::ID_PREFIX, 0) == 0) return openYouTube(item.id.substr(4), &item);
+    if (item.id.rfind(youtube::CHANNEL_PREFIX, 0) == 0) return openChannel(item);
     static const char* const YASTREAM_IDS[] = {"kisskh:", "onetouchtv:", "idrama:", "mkvdrama:", "kkphim:", "ophim:"};
     std::string name = originName;
     if (originUrl.empty()) {
@@ -204,6 +205,7 @@ void App::openItem(const MetaItem& item, const std::string& originUrl, const std
 }
 
 void App::toggleLibrary(const MetaItem& item) {
+    if (item.id.rfind(youtube::CHANNEL_PREFIX, 0) == 0) return toggleFollow(item);
     m_library.toggleBookmark(item.id, item.type, item.name, item.poster);
     m_library.save(LIB_FILE);
     m_libraryDirty = true;
@@ -367,6 +369,8 @@ void App::handleUiInput(u64 kDown) {
         return;
     }
 
+    if ((kDown & HidNpadButton_Minus) && m_screen == Screen::YOUTUBE) return youTubeMinus();
+
     if (m_zone == Zone::NAV) {
         if (up) m_navIndex = std::max(0, m_navIndex - 1);
         if (down) m_navIndex = std::min(NAV_COUNT - 1, m_navIndex + 1);
@@ -379,6 +383,7 @@ void App::handleUiInput(u64 kDown) {
     }
     if (b) {
         if (m_zone == Zone::FILTERS) m_zone = Zone::CONTENT;
+        else if (m_screen == Screen::YOUTUBE && leaveChannel()) return;
         else if (m_screen != Screen::HOME) goTo(Screen::HOME);
         else m_zone = Zone::NAV;
         return;
@@ -466,7 +471,7 @@ void App::renderTopBar() {
     const int w = 480, h = 42, x = (SCREEN_W - w) / 2 + 20, y = 12;
     fillRound(x, y, w, h, h / 2, {255, 255, 255, 20});
     const bool onYouTube = m_screen == Screen::YOUTUBE;
-    const std::string query = onYouTube ? m_ytQuery : m_screen == Screen::SEARCH ? m_searchQuery : "";
+    const std::string query = onYouTube ? m_yt.query : m_screen == Screen::SEARCH ? m_searchQuery : "";
     const bool hasQuery = !query.empty();
     drawTextFit(hasQuery ? query : onYouTube ? "Search YouTube..." : "Search movies, series, channels...", x + 22, y + 9, w - 80,
                 hasQuery ? TEXT_PRIMARY : TEXT_FAINT, m_fontNormal);
@@ -576,8 +581,15 @@ void App::renderHints() {
             else hints = {{"A", "Install"}, {"Y", "Add addon by URL"}};
             break;
         case Screen::YOUTUBE:
-            hints = {{"A", "Play"}, {"X", "Library"}, {"Y", "Search YouTube"}};
-            if (!m_ytQuery.empty()) hints.push_back({"ZL/ZR", "Sort"});
+            if (!m_yt.items.empty() && m_yt.items[0].id.rfind(youtube::CHANNEL_PREFIX, 0) == 0) {
+                hints = {{"A", "Open channel"}, {"X", m_yt.view == YouTubeView::CHANNELS ? "Unfollow" : "Follow / unfollow"}};
+            } else if (m_yt.view == YouTubeView::CHANNEL) {
+                hints = {{"A", "Play"}, {"B", "Back"}, {"X", "Library"}, {"-", followsChannel(m_yt.channel.channelId) ? "Unfollow" : "Follow"}};
+            } else {
+                hints = {{"A", "Play"}, {"X", "Library"}, {"-", "Open channel"}};
+            }
+            hints.push_back({"Y", "Search"});
+            hints.push_back({"ZL/ZR", "Browse"});
             break;
         case Screen::SETTINGS: hints = {{"A", "Change"}, {"Y", "Search"}}; break;
         case Screen::SEARCH:
