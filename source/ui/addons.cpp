@@ -1,5 +1,6 @@
 // SwitchStream — Addons and Settings
 #include "../app.h"
+#include "../net/youtube.h"
 #include "common.h"
 #include <algorithm>
 #include <fstream>
@@ -358,6 +359,11 @@ std::vector<App::Setting> App::buildSettings() {
     toggle("Torrent streams", "Play torrents directly on the console.", m.getEnableTorrents(), [&m](bool on) { m.setEnableTorrents(on); });
     text("TorrServer URL", "Server used to stream torrents over the network.", m.getTorrServerHost(),
          "TorrServer URL (e.g. http://192.168.1.100:8090)", [&m](const std::string& v) { m.setTorrServerHost(v); });
+    text("YouTube server", "Invidious server used by the YouTube section.", m.getYouTubeServer(),
+         "Invidious server (e.g. 192.168.1.20:3000)", [this, &m](const std::string& v) {
+             m.setYouTubeServer(youtube::normalizeServer(v));
+             m_ytStarted = false;
+         });
     toggle("Hardware decoding", "Decode video on the GPU. Recommended.", m.getHwDecode(), [this, &m](bool on) {
         m.setHwDecode(on);
         m_player.setHwDec(on);

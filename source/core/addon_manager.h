@@ -132,6 +132,10 @@ public:
     void setSuppressStreamAddonWarning(bool suppress) { m_suppressStreamAddonWarning = suppress; }
 
     // Resource / Memory Monitor settings
+    // Invidious server used by the YouTube section, "" = not set
+    std::string getYouTubeServer() const { return m_youtubeServer; }
+    void setYouTubeServer(const std::string& url) { m_youtubeServer = url; }
+
     bool getShowResourceMonitor() const { return m_showResourceMonitor; }
     void setShowResourceMonitor(bool show) { m_showResourceMonitor = show; }
 
@@ -178,6 +182,7 @@ private:
     std::set<std::string> m_freshManifests; // guarded by m_addonsMutex
     std::vector<InstalledAddon> m_addons;
     mutable std::mutex m_addonsMutex;
+    std::string m_youtubeServer;
     std::string m_torrserverHost = "http://127.0.0.1:8090";
     bool m_hwDecode = true;
     std::string m_subtitleLang = "en";

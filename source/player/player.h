@@ -29,7 +29,8 @@ public:
     void setHwDec(bool hwDecode);
 
     // Play a media URL with optional custom HTTP headers (comma-separated "Key: Value" strings)
-    void play(const std::string& url, const std::string& headers = "");
+    // audioUrl: separate audio file played in sync with a silent video
+    void play(const std::string& url, const std::string& headers = "", const std::string& audioUrl = "");
 
     // Pause/Resume/Stop
     void pause();

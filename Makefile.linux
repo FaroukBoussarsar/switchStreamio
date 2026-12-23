@@ -14,6 +14,7 @@ SOURCES = source/main.cpp \
           source/core/library.cpp \
           source/net/http_client.cpp \
           source/net/image_cache.cpp \
+          source/net/youtube.cpp \
           source/player/player.cpp \
           source/player/curl_stream.cpp \
           source/simulator/torrent_stub.cpp \

@@ -60,8 +60,8 @@ void App::drawPosterCard(const MetaItem& item, int px, int py, int pw, bool sele
 }
 
 void App::renderGrid(const std::vector<MetaItem>& items, int& index, int x, int y, int w, int h, int cols, int posterW,
-                     std::function<void(int)> onOpen) {
-    const int count = (int)items.size(), cellW = w / cols, cellH = posterW * 3 / 2 + 50, pad = 12;
+                     std::function<void(int)> onOpen, bool wide) {
+    const int count = (int)items.size(), cellW = w / cols, cellH = wide ? posterW * 9 / 16 + 68 : posterW * 3 / 2 + 50, pad = 12;
     index = std::max(0, std::min(index, count - 1));
     const int rows = (count + cols - 1) / cols;
     if (m_scroll.free) {
@@ -80,7 +80,9 @@ void App::renderGrid(const std::vector<MetaItem>& items, int& index, int x, int 
         const int cy = y + pad + (i / cols) * cellH - (int)m_scroll.pos;
         if (cy > y + h) break;
         const int cx = x + (i % cols) * cellW + inset;
-        drawPosterCard(items[i], cx, cy, posterW, m_zone == Zone::CONTENT && i == index);
+        const bool selected = m_zone == Zone::CONTENT && i == index;
+        if (wide) drawVideoCard(items[i], cx, cy, posterW, selected);
+        else drawPosterCard(items[i], cx, cy, posterW, selected);
         hit(cx, cy, posterW, cellH - 10,
             [this, &index, i, onOpen]() {
                 index = i;
@@ -611,21 +613,24 @@ void App::renderDiscover() {
 
 // ─── Search ──────────────────────────────────
 
-void App::loadSearchHistory() {
-    std::ifstream in(SEARCH_FILE);
+void App::loadQueries(const char* file, std::vector<std::string>& history) {
+    std::ifstream in(file);
     std::string line;
-    while (std::getline(in, line) && m_searchHistory.size() < 8) {
-        if (!line.empty()) m_searchHistory.push_back(line);
+    while (std::getline(in, line) && history.size() < 8) {
+        if (!line.empty()) history.push_back(line);
     }
 }
 
-void App::rememberSearch(const std::string& query) {
-    m_searchHistory.erase(std::remove(m_searchHistory.begin(), m_searchHistory.end(), query), m_searchHistory.end());
-    m_searchHistory.insert(m_searchHistory.begin(), query);
-    if (m_searchHistory.size() > 8) m_searchHistory.resize(8);
-    std::ofstream out(SEARCH_FILE, std::ios::trunc);
-    for (const auto& q : m_searchHistory) out << q << '\n';
+void App::rememberQuery(const char* file, std::vector<std::string>& history, const std::string& query) {
+    const std::string text = query; // may be an element of `history`
+    history.erase(std::remove(history.begin(), history.end(), text), history.end());
+    history.insert(history.begin(), text);
+    if (history.size() > 8) history.resize(8);
+    std::ofstream out(file, std::ios::trunc);
+    for (const auto& q : history) out << q << '\n';
 }
+
+void App::loadSearchHistory() { loadQueries(SEARCH_FILE, m_searchHistory); }
 
 void App::promptSearch() {
     std::string query;
@@ -641,7 +646,7 @@ void App::promptSearch() {
 }
 
 void App::performSearch(const std::string& query) {
-    rememberSearch(query);
+    rememberQuery(SEARCH_FILE, m_searchHistory, query);
     m_searchQuery = query;
     m_searchType.clear();
     m_searchIndex = 0;
@@ -977,6 +982,14 @@ void App::inputContent(u64 kDown) {
         if (m_searchIndex >= (int)m_searchView.size()) break;
         if (a) openItem(m_searchView[m_searchIndex], "", m_searchView[m_searchIndex].addonName);
         if (x) toggleLibrary(m_searchView[m_searchIndex]);
+        break;
+    case Screen::YOUTUBE:
+        if (!moveGrid(kDown, m_ytIndex, (int)m_ytItems.size(), 4)) leave();
+        if (a && !m_ytError.empty()) loadYouTube(!m_ytItems.empty());
+        else if (m_ytIndex < (int)m_ytItems.size()) {
+            if (a) openItem(m_ytItems[m_ytIndex], "", "YouTube");
+            if (x) toggleLibrary(m_ytItems[m_ytIndex]);
+        }
         break;
     case Screen::LIBRARY:
         if (!moveGrid(kDown, m_libraryIndex, (int)m_libraryView.size(), 7)) leave();

@@ -109,6 +109,7 @@ struct MetaItem {
 
 struct Stream {
     std::string url;           // direct URL
+    std::string audioUrl;      // separate audio track to play along, if any
     std::string ytId;          // YouTube video ID
     std::string infoHash;      // torrent info hash
     int fileIdx = -1;          // file index in torrent
@@ -185,6 +186,7 @@ struct AppConfig {
 enum class Screen {
     HOME,
     DISCOVER,
+    YOUTUBE,
     SEARCH,
     DETAIL,
     PLAYER,

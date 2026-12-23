@@ -1,5 +1,6 @@
 // SwitchStream — App implementation (Init, Input, Render loop)
 #include "app.h"
+#include "net/youtube.h"
 #include <cstdio>
 #include <cmath>
 #include <algorithm>
@@ -257,6 +258,7 @@ bool App::init() {
 
     importAddonFile();
     loadSearchHistory();
+    loadQueries(YOUTUBE_FILE, m_ytHistory);
 
     // QA Control: check if more than 5 stream addons are enabled on app open
     if (m_addonManager.getEnabledStreamAddonCount() > 5 &&
@@ -374,7 +376,7 @@ void App::run() {
             m_rButtonDownTime = 0;
             m_rButtonLongPressed = false;
             m_player.stop();
-            m_screen = Screen::DETAIL;
+            leavePlayer();
         }
 
 #ifdef __SWITCH__
@@ -571,7 +573,7 @@ void App::run() {
                         if (m_screen == Screen::PLAYER) {
                             saveCurrentPlaybackProgress();
                             m_player.stop();
-                            m_screen = Screen::DETAIL;
+                            leavePlayer();
                         } else {
                             m_running = false;
                         }
@@ -792,7 +794,7 @@ void App::handleInputForPad(u64 kDown, u64 kHeld, u64 kUp) {
                     m_torrentPollingThread.join();
                 }
                 m_player.stop();
-                m_screen = Screen::DETAIL;
+                leavePlayer();
                 break;
             }
         }
@@ -816,7 +818,7 @@ void App::handleInputForPad(u64 kDown, u64 kHeld, u64 kUp) {
             }
             saveCurrentPlaybackProgress();
             m_player.stop();
-            m_screen = Screen::DETAIL;
+            leavePlayer();
             break;
         }
 
@@ -951,7 +953,7 @@ void App::handleTouch(int x, int y) {
                 m_torrentPollingThread.join();
             }
             m_player.stop();
-            m_screen = Screen::DETAIL;
+            leavePlayer();
             return;
         }
 
@@ -975,7 +977,7 @@ void App::handleTouch(int x, int y) {
                     m_torrentPollingThread.join();
                 }
                 m_player.stop();
-                m_screen = Screen::DETAIL;
+                leavePlayer();
             }
             return;
         }
@@ -1150,7 +1152,7 @@ void App::handleTouch(int x, int y) {
                     m_torrentPollingActive = false;
                 }
                 m_player.stop();
-                m_screen = Screen::DETAIL;
+                leavePlayer();
                 return;
             }
         }
@@ -1237,7 +1239,7 @@ void App::handleTouch(int x, int y) {
                 }
                 saveCurrentPlaybackProgress();
                 m_player.stop();
-                m_screen = Screen::DETAIL;
+                leavePlayer();
                 return;
             }
             else if (x >= seekLX && x <= seekLX + btnSeekLW) {
@@ -1415,7 +1417,9 @@ void App::fetchAddonSubtitles() {
         std::vector<Subtitle> subs;
 
         // If ID already starts with "tt", query subtitle addons directly
-        if (id.rfind("tt", 0) == 0) {
+        if (type == "youtube") {
+            // Subtitle addons only know movies and series
+        } else if (id.rfind("tt", 0) == 0) {
             subs = m_addonManager.getAllSubtitles(type, id);
         } else {
             // Non-IMDb ID (e.g. "kisskh:...", "kitsu:..."):
@@ -4107,7 +4111,18 @@ void App::startTorrentPolling() {
     });
 }
 
+// Back to the screen the video was started from
+void App::leavePlayer() {
+    const bool youtubeVideo = m_detailMeta.id.rfind(youtube::ID_PREFIX, 0) == 0;
+    m_screen = youtubeVideo ? m_ytReturn : Screen::DETAIL;
+    m_libraryDirty = true;
+    m_homeDisplayDirty = true;
+}
+
 void App::playStream(const Stream& stream) {
+    const std::string youtubeId = youtube::videoIdFromUrl(stream.url);
+    if (!youtubeId.empty()) return openYouTube(youtubeId, nullptr);
+
     std::string playUrl = stream.url;
     if (playUrl.empty() && !stream.infoHash.empty()) {
         static const std::string DEFAULT_MAGNET_TRACKERS =
@@ -4241,7 +4256,7 @@ void App::playStream(const Stream& stream) {
 
     printf("Playing stream URL: %s\n", playUrl.c_str());
 
-    m_player.play(playUrl, stream.httpHeaderFields);
+    m_player.play(playUrl, stream.httpHeaderFields, stream.audioUrl);
     m_screen = Screen::PLAYER;
     m_osdShowTime = SDL_GetTicks();
 }

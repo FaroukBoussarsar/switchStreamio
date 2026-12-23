@@ -30,9 +30,10 @@
 
 namespace ss {
 struct CatalogRow;
+namespace youtube { struct Playback; }
 
 // Order must match ICONS in tools/make_icons.py
-enum class Icon { HOME, DISCOVER, LIBRARY, ADDONS, SETTINGS, SEARCH, PLAY, CHEVRON, PLUS, CHECK, TRASH, STAR, CLOCK, FILM, TV };
+enum class Icon { HOME, DISCOVER, LIBRARY, ADDONS, SETTINGS, SEARCH, PLAY, CHEVRON, PLUS, CHECK, TRASH, STAR, CLOCK, FILM, TV, YOUTUBE };
 
 class App {
 public:
@@ -52,6 +53,7 @@ private:
     void renderHome();
     void renderDiscover();
     void renderSearch();
+    void renderYouTube();
     void renderDetail();
     void renderLibrary();
     void renderAddons();
@@ -125,7 +127,7 @@ private:
 
     void drawPosterCard(const MetaItem& item, int x, int y, int w, bool selected);
     void renderGrid(const std::vector<MetaItem>& items, int& index, int x, int y, int w, int h, int cols, int posterW,
-                    std::function<void(int)> onOpen);
+                    std::function<void(int)> onOpen, bool wide = false);
     bool moveGrid(u64 kDown, int& index, int count, int cols);
     void drawMetaLine(const MetaItem& item, int x, int y, int maxW);
     void drawScrollbar(const Scroller& scroller, int x, int y, int h);
@@ -187,7 +189,8 @@ private:
     // Search
     void promptSearch();
     void loadSearchHistory();
-    void rememberSearch(const std::string& query);
+    static void rememberQuery(const char* file, std::vector<std::string>& history, const std::string& query);
+    static void loadQueries(const char* file, std::vector<std::string>& history);
     std::vector<std::string> m_searchHistory;
     int m_searchHistoryIndex = 0;
     std::atomic<int> m_searchGen{0};
@@ -196,6 +199,34 @@ private:
     bool m_searchDirty = true;          // guarded by m_searchMutex
     std::vector<std::string> m_searchTypes;
     void rebuildSearchView();
+
+    // YouTube
+    struct YouTubePage {
+        int gen = 0;
+        std::vector<MetaItem> items;
+        std::string error;
+    };
+    void drawVideoCard(const MetaItem& item, int x, int y, int w, bool selected);
+    void loadYouTube(bool nextPage);
+    void searchYouTube(const std::string& query);
+    void promptYouTube();
+    void promptYouTubeServer();
+    void openYouTube(const std::string& videoId, const MetaItem* item);
+    void cancelYouTube();
+    void updateYouTube();
+    std::string m_ytQuery, m_ytError;
+    std::vector<std::string> m_ytHistory;
+    std::vector<MetaItem> m_ytItems;
+    int m_ytIndex = 0, m_ytPage = 0, m_ytSort = 0, m_ytDate = 0, m_ytDuration = 0;
+    bool m_ytStarted = false, m_ytLoading = false, m_ytEnd = false;
+    bool m_ytOpening = false, m_ytOpenOwnsMeta = false;
+    MetaItem m_ytOpenItem;
+    Screen m_ytReturn = Screen::YOUTUBE; // where the player goes back to after a YouTube video
+    std::atomic<int> m_ytListGen{0}, m_ytOpenGen{0};
+    std::mutex m_ytMutex; // guards the results below, filled by background jobs
+    std::vector<YouTubePage> m_ytPages;
+    std::unique_ptr<youtube::Playback> m_ytOpened;
+    std::string m_ytOpenError;
 
     // Library
     int m_libraryScope = 0;
@@ -303,6 +334,7 @@ private:
     void performSearch(const std::string& query);
     void loadDetail(const std::string& type, const std::string& id);
     void playStream(const Stream& stream);
+    void leavePlayer();
     void startTorrentPolling();
 
     SDL_Window* m_window = nullptr;
@@ -520,6 +552,7 @@ private:
     static constexpr const char* HOME_CACHE  = "sdmc:/switch/switchstream/home_cache.json";
     static constexpr const char* LOG_FILE    = "sdmc:/switch/switchstream/log.txt";
     static constexpr const char* SEARCH_FILE = "sdmc:/switch/switchstream/search_history.txt";
+    static constexpr const char* YOUTUBE_FILE = "sdmc:/switch/switchstream/youtube_history.txt";
     static constexpr const char* ADDON_FILE  = "sdmc:/switch/switchstream/custom_addons.txt";
 #else
     static constexpr const char* DATA_DIR    = "./switchstream_data/";
@@ -529,6 +562,7 @@ private:
     static constexpr const char* HOME_CACHE  = "./switchstream_data/home_cache.json";
     static constexpr const char* LOG_FILE    = "./switchstream_data/log.txt";
     static constexpr const char* SEARCH_FILE = "./switchstream_data/search_history.txt";
+    static constexpr const char* YOUTUBE_FILE = "./switchstream_data/youtube_history.txt";
     static constexpr const char* ADDON_FILE  = "./switchstream_data/custom_addons.txt";
 #endif
 

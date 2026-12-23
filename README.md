@@ -49,6 +49,20 @@ Addons that need configuring (debrid keys and so on) must be configured in a bro
 
 ---
 
+## ▶️ YouTube
+
+The **YouTube** section shows popular videos and searches YouTube, with filters for sort order, date and length. Press `[Y]` to search or to enter a video link. In the player, `[ZL]` changes the quality (up to 1080p). Watched videos appear in Continue Watching and can be added to the library.
+
+It needs no Google account, but it does need an [Invidious](https://invidious.io) server, a free YouTube front end that finds the video links for the console:
+
+1. Run Invidious on a computer on your network, following its [installation guide](https://docs.invidious.io/installation/). Set up *Invidious companion* too, because videos don't play without it.
+2. The guide's setup only accepts connections from the same computer. To reach it from the Switch, change `127.0.0.1:3000:3000` to `3000:3000` under `ports`.
+3. In SwitchStream open **YouTube**, press `[Y]` and enter the computer's address, for example `192.168.1.20:3000`.
+
+A public Invidious server also works if its owner left the API on, but that owner can see what you search and watch. YouTube sometimes blocks these servers; when a video won't open, the app shows the server's own error message.
+
+---
+
 ## ✨ Main Features in v2.0.0
 
 ### ⚡ Direct Torrent Streaming (In-Memory RAM Buffer)

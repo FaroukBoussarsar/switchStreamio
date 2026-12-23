@@ -1,5 +1,6 @@
 // SwitchStream — Browsing shell: navigation, filter bar, touch targets, overlays and background jobs
 #include "../app.h"
+#include "../net/youtube.h"
 #include "common.h"
 #include <algorithm>
 #include <cmath>
@@ -15,6 +16,7 @@ std::string lowerCase(std::string s) {
 
 std::string typeSingular(const std::string& type) {
     if (type == "tv") return "Live TV";
+    if (type == "youtube") return "YouTube";
     if (type.empty()) return "Other";
     std::string s = type;
     s[0] = (char)toupper((unsigned char)s[0]);
@@ -90,7 +92,7 @@ void App::scrollBy(int dx, int dy) {
     if (m_dragAxis == 0 && std::max(abs(m_dragAccumX), abs(m_dragAccumY)) >= 3) {
         m_dragAxis = abs(m_dragAccumX) > abs(m_dragAccumY) ? 1 : 2;
     }
-    if (m_showClearCacheModal || m_showStreamWarningPopup || !m_confirmUninstallUrl.empty() || addonBusy()) return;
+    if (m_showClearCacheModal || m_showStreamWarningPopup || !m_confirmUninstallUrl.empty() || m_ytOpening || addonBusy()) return;
 
     if (m_dropdown >= 0) {
         m_dropScroll.drag((float)dy);
@@ -144,6 +146,7 @@ struct NavEntry {
 static const NavEntry NAV[] = {
     {Screen::HOME, Icon::HOME, "Board"},
     {Screen::DISCOVER, Icon::DISCOVER, "Discover"},
+    {Screen::YOUTUBE, Icon::YOUTUBE, "YouTube"},
     {Screen::LIBRARY, Icon::LIBRARY, "Library"},
     {Screen::ADDONS, Icon::ADDONS, "Addons"},
     {Screen::SETTINGS, Icon::SETTINGS, "Settings"},
@@ -170,6 +173,7 @@ void App::goTo(Screen screen) {
 }
 
 void App::openItem(const MetaItem& item, const std::string& originUrl, const std::string& originName) {
+    if (item.id.rfind(youtube::ID_PREFIX, 0) == 0) return openYouTube(item.id.substr(4), &item);
     static const char* const YASTREAM_IDS[] = {"kisskh:", "onetouchtv:", "idrama:", "mkvdrama:", "kkphim:", "ophim:"};
     std::string name = originName;
     if (originUrl.empty()) {
@@ -286,6 +290,10 @@ void App::cycleFilter(int delta) {
 
 void App::handleUiInput(u64 kDown) {
     if (!kDown || addonBusy()) return;
+    if (m_ytOpening) {
+        if (kDown & HidNpadButton_B) cancelYouTube();
+        return;
+    }
     const bool left = kDown & HidNpadButton_Left, right = kDown & HidNpadButton_Right;
     const bool up = kDown & HidNpadButton_Up, down = kDown & HidNpadButton_Down;
     const bool a = kDown & HidNpadButton_A, b = kDown & HidNpadButton_B;
@@ -342,6 +350,7 @@ void App::handleUiInput(u64 kDown) {
 
     if (kDown & HidNpadButton_Y) {
         if (m_screen == Screen::ADDONS) promptAddAddon();
+        else if (m_screen == Screen::YOUTUBE) promptYouTube();
         else promptSearch();
         return;
     }
@@ -389,6 +398,8 @@ void App::handleUiInput(u64 kDown) {
 
 void App::renderUi() {
     if (m_reloadHome.exchange(false)) loadHomeCatalogs(true);
+    updateYouTube();
+    if (m_screen == Screen::PLAYER) return renderPlayer(); // a YouTube video just started
 
     m_hits.clear();
     m_filters.clear();
@@ -409,6 +420,7 @@ void App::renderUi() {
         case Screen::HOME:     renderHome(); break;
         case Screen::DISCOVER: renderDiscover(); break;
         case Screen::SEARCH:   renderSearch(); break;
+        case Screen::YOUTUBE:  renderYouTube(); break;
         case Screen::LIBRARY:  renderLibrary(); break;
         case Screen::ADDONS:   renderAddons(); break;
         case Screen::SETTINGS: renderSettings(); break;
@@ -453,11 +465,13 @@ void App::renderTopBar() {
 
     const int w = 480, h = 42, x = (SCREEN_W - w) / 2 + 20, y = 12;
     fillRound(x, y, w, h, h / 2, {255, 255, 255, 20});
-    bool hasQuery = !m_searchQuery.empty() && m_screen == Screen::SEARCH;
-    drawTextFit(hasQuery ? m_searchQuery : "Search movies, series, channels...", x + 22, y + 9, w - 80,
+    const bool onYouTube = m_screen == Screen::YOUTUBE;
+    const std::string query = onYouTube ? m_ytQuery : m_screen == Screen::SEARCH ? m_searchQuery : "";
+    const bool hasQuery = !query.empty();
+    drawTextFit(hasQuery ? query : onYouTube ? "Search YouTube..." : "Search movies, series, channels...", x + 22, y + 9, w - 80,
                 hasQuery ? TEXT_PRIMARY : TEXT_FAINT, m_fontNormal);
     drawIcon(Icon::SEARCH, x + w - 26, y + h / 2, 24, TEXT_SECONDARY);
-    hit(x, y, w, h, [this]() { promptSearch(); });
+    hit(x, y, w, h, [this, onYouTube]() { onYouTube ? promptYouTube() : promptSearch(); });
 
     if (m_screen == Screen::HOME && m_loadingHome) {
         drawText("Updating...", CONTENT_R - textWidth("Updating...", m_fontSmall), 24, TEXT_FAINT, m_fontSmall);
@@ -560,6 +574,10 @@ void App::renderHints() {
         case Screen::ADDONS:
             if (m_addonTab == 0) hints = {{"A", "Enable / disable"}, {"X", "Uninstall"}, {"Y", "Add addon by URL"}};
             else hints = {{"A", "Install"}, {"Y", "Add addon by URL"}};
+            break;
+        case Screen::YOUTUBE:
+            hints = {{"A", "Play"}, {"X", "Library"}, {"Y", "Search YouTube"}};
+            if (!m_ytQuery.empty()) hints.push_back({"ZL/ZR", "Sort"});
             break;
         case Screen::SETTINGS: hints = {{"A", "Change"}, {"Y", "Search"}}; break;
         case Screen::SEARCH:
@@ -673,6 +691,7 @@ void App::renderOverlays() {
         error = m_toastError;
         age = SDL_GetTicks() - m_toastTime;
     }
+    if (m_ytOpening) busy = "Opening video...   B  Cancel";
     if (!busy.empty()) {
         SDL_Rect r = beginModal(520, 170);
         drawSpinner(SCREEN_W / 2, r.y + 62, 20);

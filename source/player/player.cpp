@@ -329,7 +329,7 @@ void Player::setHwDec(bool hwDecode) {
     }
 }
 
-void Player::play(const std::string& url, const std::string& headers) {
+void Player::play(const std::string& url, const std::string& headers, const std::string& audioUrl) {
     if (!m_mpv) return;
 
     m_activeHeaders = headers;
@@ -389,6 +389,13 @@ void Player::play(const std::string& url, const std::string& headers) {
 
     double defaultSpeed = 1.0;
     mpv_set_property(m_mpv, "speed", MPV_FORMAT_DOUBLE, &defaultSpeed);
+
+    const char* clearAudio[] = {"change-list", "audio-files", "clr", "", nullptr};
+    mpv_command(m_mpv, clearAudio);
+    if (!audioUrl.empty()) {
+        const char* addAudio[] = {"change-list", "audio-files", "append", audioUrl.c_str(), nullptr};
+        if (mpv_command(m_mpv, addAudio) < 0) printf("[Player] Could not add the separate audio track\n");
+    }
 
     const char* cmd[] = {"loadfile", url.c_str(), nullptr};
     mpv_command(m_mpv, cmd);

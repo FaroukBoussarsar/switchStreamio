@@ -70,6 +70,9 @@ bool AddonManager::loadConfig(const std::string& configPath) {
         m_suppressStreamAddonWarning = false;
     }
 
+    if (doc.HasMember("youtube_server") && doc["youtube_server"].IsString()) {
+        m_youtubeServer = doc["youtube_server"].GetString();
+    }
     if (doc.HasMember("show_resource_monitor") && doc["show_resource_monitor"].IsBool()) {
         m_showResourceMonitor = doc["show_resource_monitor"].GetBool();
     }
@@ -328,6 +331,8 @@ bool AddonManager::saveConfig(const std::string& configPath) const {
     writer.Key("suppress_stream_warning");
     writer.Bool(m_suppressStreamAddonWarning);
 
+    writer.Key("youtube_server");
+    writer.String(m_youtubeServer.c_str());
     writer.Key("show_resource_monitor");
     writer.Bool(m_showResourceMonitor);
 

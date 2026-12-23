@@ -25,6 +25,7 @@ ICONS = [
     ("clock",    f'<circle {S} cx="12" cy="12" r="8.500"/><path {S} d="M12 7.200V12l3.200 2"/>'),
     ("film",     f'<rect {S} x="4" y="5" width="16" height="14" rx="1.500"/><path {S} d="M8 5v14M16 5v14M4 9.700h4M4 14.300h4M16 9.700h4M16 14.300h4"/>'),
     ("tv",       f'<rect {S} x="3.500" y="7.500" width="17" height="12" rx="1.500"/><path {S} d="m8.500 3.500 3.500 4 3.500-4"/>'),
+    ("youtube",  f'<rect {S} x="3" y="5.500" width="18" height="13" rx="3.500"/><path {F} d="M10.200 9.200v5.600l4.800-2.800z"/>'),
 ]
 CELL = 64
 root = pathlib.Path(__file__).resolve().parent.parent
