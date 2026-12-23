@@ -45,6 +45,19 @@ struct CatalogDef {
     std::string name;  // Display name (optional)
     std::vector<std::string> extraSupported; // e.g. ["search", "genre", "skip"]
     bool hasRequiredExtras = false; // true if any extra has isRequired:true (without default)
+    std::vector<std::string> requiredExtras; // names of the extras marked isRequired
+    std::vector<std::string> genres;         // selectable options of the "genre" extra
+
+    bool supports(const std::string& extra) const {
+        for (const auto& e : extraSupported) if (e == extra) return true;
+        return false;
+    }
+    // True when every required extra is the given one (so supplying it is enough)
+    bool requiresOnly(const std::string& extra) const {
+        if (hasRequiredExtras && requiredExtras.empty()) return false;
+        for (const auto& e : requiredExtras) if (e != extra) return false;
+        return true;
+    }
 };
 
 struct AddonManifest {
@@ -59,6 +72,7 @@ struct AddonManifest {
     std::vector<CatalogDef> catalogs;
     std::vector<ResourceDef> resources;
     std::string transportUrl;  // base URL (we add this ourselves)
+    bool configurationRequired = false; // behaviorHints.configurationRequired
 };
 
 // ─── Meta Objects ────────────────────────────
@@ -80,6 +94,7 @@ struct MetaItem {
     std::string name;
     std::string poster;        // URL
     std::string background;    // URL
+    std::string logo;          // URL of the title logo artwork
     std::string description;
     std::string releaseInfo;
     std::string runtime;
@@ -169,6 +184,7 @@ struct AppConfig {
 
 enum class Screen {
     HOME,
+    DISCOVER,
     SEARCH,
     DETAIL,
     PLAYER,

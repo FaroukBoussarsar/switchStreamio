@@ -19,22 +19,33 @@
 
 ---
 
-## 📸 Screenshots (Captured Directly on Nintendo Switch)
+## 📸 Screenshots (Linux simulator with sample data)
 
-| Continue Watching & Home Catalog | Category Filter Navigation |
+| Board | Discover with filters |
 |:---:|:---:|
-| <img src="screenshots/switch_continue_watching.jpg" alt="Continue Watching & Netflix Catalog" width="100%" /> | <img src="screenshots/switch_categories.jpg" alt="Category Filters & HBO Max Catalog" width="100%" /> |
-| *Pinned "Recently Watched" row at the top with watch progress bars & Netflix catalog* | *Instant category filter pills ([All], [Live TV], [Add-ons]) and HBO Max catalog* |
+| <img src="screenshots/ui_board.jpg" alt="Board" width="100%" /> | <img src="screenshots/ui_discover.jpg" alt="Discover filtered by genre" width="100%" /> |
 
-| Media Detail & Stream Providers | Installed Addons Manager |
+| Title details | Addons |
 |:---:|:---:|
-| <img src="screenshots/switch_detail.jpg" alt="Media Detail & Parallel Streams" width="100%" /> | <img src="screenshots/switch_addons.jpg" alt="Addons Manager (20 Installed)" width="100%" /> |
-| *Episodes list, IMDb badge, synopsis, and parallel stream resolvers (720p/1080p HLS)* | *Manage community & official addons: Torrentio, OpenSubtitles, TMDB, Streaming Catalogs* |
+| <img src="screenshots/ui_detail.jpg" alt="Title details and episodes" width="100%" /> | <img src="screenshots/ui_addons.jpg" alt="Installed addons" width="100%" /> |
 
-| Direct Torrent Streaming & Video Engine | Real-Time Performance HUD & Settings |
-|:---:|:---:|
-| <img src="screenshots/switch_torrent_settings.jpg" alt="Torrent Streaming Settings" width="100%" /> | <img src="screenshots/switch_hud.jpg" alt="Performance HUD & System Settings" width="100%" /> |
-| *Enable on-device BitTorrent streaming in RAM, TorrServer URL, and Tegra X1 GPU decoding* | *Live HUD overlay monitoring RAM, Cache, CPU usage, and network data transfer* |
+---
+
+## 🧭 Finding things to watch
+
+- **Board**: Continue Watching, local videos and one row per addon catalog. Filter it by type with `[ZL]` / `[ZR]`; *See all* opens a row in Discover.
+- **Discover**: browse any catalog by **type**, **catalog** and **genre**. More titles load as you scroll.
+- **Search** (`[Y]`): asks every enabled addon at once and shows results as they arrive. Filter by type, sort by relevance, year, rating or name, and reopen recent searches.
+- **Library**: titles you added with `[X]` and everything you watched, filtered by type.
+
+## 🧩 Adding your own addons
+
+Any Stremio addon served over HTTP(S) can be installed, not only the ones in *Community*:
+
+- **By URL**: open **Addons**, press `[Y]` and type the link. `https://.../manifest.json`, `stremio://...` and a plain address such as `192.168.1.20:7000` all work.
+- **From the SD card**, easier for long links: put one URL per line in `sdmc:/switch/switchstream/custom_addons.txt`. The file is read at launch, or when you choose **Import from SD card** in Addons. Imported lines are commented out so an addon you uninstall stays uninstalled.
+
+Addons that need configuring (debrid keys and so on) must be configured in a browser first; use the link their `/configure` page gives you.
 
 ---
 
@@ -43,7 +54,7 @@
 ### ⚡ Direct Torrent Streaming (In-Memory RAM Buffer)
 - **Native BitTorrent Engine**: Stream torrents directly on your Nintendo Switch into an in-memory circular RAM buffer (`torrentfs`) with intelligent piece prioritization (head and tail pieces first).
 - **Zero SD Card Wear**: Video blocks are buffered dynamically in RAM, preserving the lifespan of your Switch micro-SD card.
-- **Enable via Settings**: Open Settings (`[X]` on Home) and toggle **Enable Torrent Streams** to **`ON (Enabled)`**.
+- **Enable via Settings**: Open **Settings** and turn on **Torrent streams**.
 - **TorrServer Integration**: Seamlessly switch between native on-device torrent streaming and an internal/external TorrServer instance (`http://127.0.0.1:8090`).
 
 ### 🎮 Enhanced Video Player Experience
@@ -63,7 +74,7 @@
 
 ### 🌏 C-Drama & K-Drama Addon Support
 - **Asian Streaming Providers**: Built-in compatibility and discovery for popular C-Drama and K-Drama addons (Dramayo, K-Drama Crush, KissKH, Asian stream scrapers).
-- **Dedicated Category Filters**: Quick category filtering for Asian Dramas and regional content using `[ZL]` / `[ZR]` or touch filter pills.
+- **Dedicated Category Filters**: Quick category filtering for Asian Dramas and regional content.
 
 ### 📁 Local Video Viewing
 - **Offline SD Card Playback**: Drop personal video files (`.mp4`, `.mkv`, `.avi`, `.mov`) into:
@@ -87,7 +98,7 @@
 
 ### 📊 Real-Time Performance HUD & Cache Storage Cleaner
 - **Live Diagnostics Overlay**: Real-time HUD displaying physical RAM consumption, poster cache size, CPU utilization, and network data throughput.
-- **Granular Storage Cleaner**: View exact disk consumption of cached posters, logs, and home metadata in Settings (`[X]`), with one-touch cache clearing.
+- **Granular Storage Cleaner**: View exact disk consumption of cached posters, logs, and home metadata in Settings, with one-touch cache clearing.
 - **Title Takeover Protection**: Warns if launched under Album/Applet Mode (restricted to 400MB) to ensure full 3.5GB RAM access for high-definition playback.
 
 ---
@@ -100,11 +111,13 @@
 | **D-Pad / Left Stick** | All | Navigate cards, items, and menus |
 | **[A]** | All | Select / Open detail / Play stream |
 | **[B]** | All | Back / Cancel / Return to Home |
-| **[Y]** | Home / Search | Open on-screen keyboard search |
-| **[X]** | Home / Detail | Toggle Bookmark / Open Settings |
-| **[L] / [R]** | Home | Jump to Library / Jump to Addons |
-| **[ZL] / [ZR]** | Home | Cycle category filter pills (*All*, *Live TV*, *Add-ons*, etc.) |
-| **[L] / [R]** | Detail | Switch between TV seasons |
+| **[Y]** | All / Addons | Search / Add an addon by URL |
+| **[X]** | Posters, Detail / Addons | Add to or remove from the library / Uninstall |
+| **[L] / [R]** | All / Detail | Previous or next section / Previous or next season |
+| **[ZL] / [ZR]** | All / Detail | Change the first filter / Filter streams by addon |
+| **Up** from the first row | All | Move to the filter bar |
+| **Left** from the first column | All | Move to the side menu |
+| **[-]** | Board | Reload the board |
 | **[+]** | All | Safely exit SwitchStream |
 
 ### In-Player Playback Controls
@@ -124,7 +137,7 @@
 - **Swipe Up / Down (Left Half)**: Adjust display brightness.
 - **Swipe Up / Down (Right Half)**: Adjust audio volume.
 - **Timeline Scrubbing**: Drag along the player progress bar to jump to any timestamp.
-- **Category Filter Pills**: Tap any pill (*All*, *Live TV*, *Add-ons*) to filter instantly.
+- **Long press**: Add a poster to the library, or uninstall an addon.
 
 ---
 
@@ -145,7 +158,7 @@
    ```
    sdmc:/switch/switchstream/videos/
    ```
-4. *(Optional for Torrents)* Open **Settings** (`[X]`) and toggle **Enable Torrent Streams** to **`ON`**.
+4. *(Optional for Torrents)* Open **Settings** and turn on **Torrent streams**.
 5. Launch **SwitchStream** through the Homebrew Menu and enjoy!
 
 ---
@@ -189,6 +202,8 @@ nxlink --address <SWITCH_IP> switchstream.nro
 source/
 ├── main.cpp              # Entry point, memory limits, RomFS & crash handlers
 ├── app.h / app.cpp       # Application state machine, SDL2 renderer & gesture handler
+├── ui/                   # Browsing screens, navigation, filters & drawing helpers
+├── simulator/            # Stand-ins used only by the Linux simulator (make -f Makefile.linux)
 ├── core/
 │   ├── addon_client      # Stremio JSON protocol & manifest parser
 │   ├── addon_manager     # Multi-addon stream aggregator, catalog loader, search engine

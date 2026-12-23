@@ -22,9 +22,17 @@
 #include <exception>
 #include <condition_variable>
 #include <chrono>
+#include <functional>
+#include <list>
+#include <map>
+#include <memory>
+#include <unordered_map>
 
 namespace ss {
 struct CatalogRow;
+
+// Order must match ICONS in tools/make_icons.py
+enum class Icon { HOME, DISCOVER, LIBRARY, ADDONS, SETTINGS, SEARCH, PLAY, CHEVRON, PLUS, CHECK, TRASH, STAR, CLOCK, FILM, TV };
 
 class App {
 public:
@@ -36,14 +44,240 @@ public:
 
 private:
     void render();
-    void renderHome();
-    void renderSearch();
-    void detailWorkerLoop();
-    void renderDetail();
     void renderPlayer();
+    void detailWorkerLoop();
+
+    // ─── Browsing UI (source/ui/) ─────
+    void renderUi();
+    void renderHome();
+    void renderDiscover();
+    void renderSearch();
+    void renderDetail();
     void renderLibrary();
     void renderAddons();
     void renderSettings();
+    void renderSideNav();
+    void renderTopBar();
+    void renderFilterBar();
+    void renderHints();
+    void renderOverlays();
+    void handleUiInput(u64 kDown);
+    void inputDetail(u64 kDown);
+    void inputContent(u64 kDown);
+    u64 navigationInput(u64 kDown, u64 kHeld);
+
+    // Which part of the screen the D-pad is driving
+    enum class Zone { NAV, FILTERS, CONTENT };
+    Zone m_zone = Zone::CONTENT;
+    int m_navIndex = 0;
+    int m_filterIndex = 0;
+    Screen m_detailReturn = Screen::HOME;
+    void goTo(Screen screen);
+    void leaveDetail();
+
+    // One control of the filter bar: a dropdown when it has options, else a button
+    struct Filter {
+        std::string label;
+        std::vector<std::string> options;
+        int selected = 0;
+        std::function<void(int)> onSelect;
+        std::function<void()> action;
+        Icon icon = Icon::CHEVRON;
+    };
+    std::vector<Filter> m_filters; // rebuilt every frame by the current screen
+    void activateFilter(int index);
+    void cycleFilter(int delta);
+    int m_dropdown = -1;           // index of the open dropdown, -1 = none
+    int m_dropdownIndex = 0;
+
+    // Touch targets registered while drawing, so layout lives in one place
+    struct Hit {
+        SDL_Rect rect;
+        std::function<void()> tap;
+        std::function<void()> hold;
+    };
+    std::vector<Hit> m_hits;
+    SDL_Rect m_clip = {0, 0, 1280, 720};
+    void hit(int x, int y, int w, int h, std::function<void()> tap, std::function<void()> hold = nullptr);
+    void activateHit(int x, int y, bool longPress);
+    void setClip(int x, int y, int w, int h);
+    void clearClip();
+
+    // Eased scrolling that follows the selection, or the finger while dragging
+    struct Scroller {
+        float pos = 0, target = 0, velocity = 0, maxPos = 0;
+        bool free = false; // moved by touch: don't snap back to the selection
+        bool held = false; // finger moved it since the last tick
+        void reveal(float top, float bottom, float view);
+        void drag(float delta);
+        void tick(float contentSize, float view);
+        void reset() { *this = Scroller(); }
+    };
+    Scroller m_scroll;                 // vertical, current screen
+    Scroller m_panelScroll;            // vertical, detail side panel
+    Scroller m_dropScroll;             // vertical, open dropdown
+    std::map<std::string, Scroller> m_rowScroll; // horizontal, home rows
+    std::vector<SDL_Rect> m_rowRects;  // on-screen area of each visible home row
+    std::vector<std::string> m_rowRectIds;
+    int m_dragAxis = 0;                // 0 = undecided, 1 = horizontal, 2 = vertical
+    void scrollBy(int dx, int dy);
+    void selectionMoved();
+
+    void drawPosterCard(const MetaItem& item, int x, int y, int w, bool selected);
+    void renderGrid(const std::vector<MetaItem>& items, int& index, int x, int y, int w, int h, int cols, int posterW,
+                    std::function<void(int)> onOpen);
+    bool moveGrid(u64 kDown, int& index, int count, int cols);
+    void drawMetaLine(const MetaItem& item, int x, int y, int maxW);
+    void drawScrollbar(const Scroller& scroller, int x, int y, int h);
+    void renderEmpty(Icon icon, const std::string& title, const std::string& hint);
+    void openItem(const MetaItem& item, const std::string& originUrl, const std::string& originName);
+    void toggleLibrary(const MetaItem& item);
+
+    // Run a short background job; finished threads are reaped on the next call
+    struct Task {
+        std::thread thread;
+        std::shared_ptr<std::atomic<bool>> done;
+    };
+    std::list<Task> m_tasks;
+    void runTask(std::function<void()> fn);
+
+    // Transient message at the bottom of the screen
+    std::mutex m_toastMutex;
+    std::string m_toast;
+    bool m_toastError = false;
+    uint32_t m_toastTime = 0;
+    void toast(const std::string& text, bool error = false);
+
+    // Discover
+    struct DiscoverCatalog {
+        std::string addonName, transportUrl, type, id, name;
+        std::vector<std::string> genres;
+        bool genreRequired = false;
+        bool pageable = false;
+    };
+    std::vector<DiscoverCatalog> m_discoverCatalogs;
+    int m_discoverRevision = -1;
+    std::string m_discoverType;
+    std::string m_discoverKey;   // identifies the selected catalog
+    std::string m_discoverGenre;
+    std::vector<MetaItem> m_discoverItems;
+    bool m_discoverEnd = false;
+    bool m_discoverFailed = false;
+    bool m_discoverLoading = false;
+    struct DiscoverPage {
+        int gen = 0;
+        bool ok = false;
+        std::vector<MetaItem> items;
+    };
+    std::mutex m_discoverMutex;  // guards m_discoverPages, filled by the loading thread
+    std::vector<DiscoverPage> m_discoverPages;
+    std::atomic<int> m_discoverGen{0};
+    int m_discoverIndex = 0;
+    static std::string discoverKey(const std::string& url, const std::string& type, const std::string& id);
+    void syncDiscoverCatalogs();
+    const DiscoverCatalog* currentDiscoverCatalog() const;
+    void loadDiscover(bool nextPage);
+    void openDiscover(const CatalogRow& row);
+    void renderDiscoverPreview(const MetaItem& item);
+    void refreshManifests();
+    std::string catalogSignature() const;
+    std::atomic<int> m_manifestRequests{0};
+    std::atomic<bool> m_reloadHome{false}; // set by background jobs, handled on the main thread
+
+    // Search
+    void promptSearch();
+    void loadSearchHistory();
+    void rememberSearch(const std::string& query);
+    std::vector<std::string> m_searchHistory;
+    int m_searchHistoryIndex = 0;
+    std::atomic<int> m_searchGen{0};
+    std::string m_searchType;
+    std::vector<MetaItem> m_searchView; // filtered + sorted copy shown on screen
+    bool m_searchDirty = true;          // guarded by m_searchMutex
+    std::vector<std::string> m_searchTypes;
+    void rebuildSearchView();
+
+    // Library
+    int m_libraryScope = 0;
+    std::string m_libraryType;
+    int m_librarySort = 0;
+    std::vector<MetaItem> m_libraryView;
+    std::vector<std::string> m_libraryTypes;
+    bool m_libraryDirty = true;
+    void rebuildLibraryView();
+
+    // Addons
+    struct AddonEntry {
+        InstalledAddon addon;
+        bool installed = false;
+    };
+    std::vector<AddonEntry> m_addonView;
+    int m_addonViewRevision = -1;
+    int m_addonViewTab = -1;
+    int m_addonCategory = 0;
+    int m_addonViewCategory = -1;
+    void activateAddon(int index);
+    void confirmUninstall(int index);
+    void rebuildAddonView();
+    void promptAddAddon();
+    void addAddonsFromFile();
+    int importAddonFile();
+    void installAddonAsync(const std::string& url, const std::string& name);
+    void uninstallAddonAsync(const std::string& url, const std::string& name);
+    void toggleAddonAsync(const std::string& url, const std::string& name, bool enable);
+    void addonJob(const std::string& text, std::function<bool()> job);
+    bool addonBusy();
+    void setAddonAction(const std::string& text);
+    int m_confirmIndex = 0;
+    std::string m_confirmUninstallUrl;
+    std::string m_confirmUninstallName;
+
+    // Settings
+    struct Setting {
+        std::string title, description, value;
+        int toggle = -1; // -1 = not a switch, else 0/1
+        bool sub = false;
+        std::function<void()> action;
+    };
+    std::vector<Setting> buildSettings();
+    void runCacheCleanup();
+
+    // Detail
+    std::string m_detailAddonFilter;
+    std::vector<int> visibleStreams() const;
+    std::vector<int> seasonEpisodes() const;
+    void moveStream(int delta);
+    void cycleStreamAddon(int delta);
+    void changeSeason(int delta);
+    void openEpisode(int seasonIndex);
+    void selectInitialEpisode();
+    const Video* currentEpisode() const;
+    void renderStreamPanel(int x, int y, int w, int h);
+    void renderEpisodePanel(int x, int y, int w, int h);
+    void playSelectedStream();
+    void toggleAllSources();
+    void streamLines(const Stream& s, std::string& line1, std::string& line2);
+
+    // ─── Drawing helpers (source/ui/draw.cpp) ────
+    struct TextEntry {
+        SDL_Texture* texture = nullptr;
+        int w = 0, h = 0;
+        uint32_t lastFrame = 0;
+    };
+    std::unordered_map<std::string, TextEntry> m_textCache;
+    uint32_t m_frame = 0;
+    const TextEntry* textTexture(const std::string& text, TTF_Font* font, int maxW, bool wrap, int maxLines);
+    void trimTextCache();
+    void clearTextCache();
+    void drawTextFit(const std::string& text, int x, int y, int maxW, SDL_Color color, TTF_Font* font, bool centered = false);
+    int textWidth(const std::string& text, TTF_Font* font);
+    void drawIcon(Icon icon, int cx, int cy, int size, SDL_Color color, double angle = 0);
+    void fillRound(float x, float y, float w, float h, float r, SDL_Color color, SDL_Texture* tex = nullptr,
+                   const SDL_FRect* uv = nullptr);
+    void strokeRound(float x, float y, float w, float h, float r, float thickness, SDL_Color color);
+    void drawGradient(int x, int y, int w, int h, SDL_Color tl, SDL_Color tr, SDL_Color br, SDL_Color bl);
+    static std::string imageKey(const std::string& url, int maxW);
+    SDL_Texture* image(const std::string& url, int maxW = 0);
 
     void drawText(const std::string& text, int x, int y,
                   SDL_Color color = {255,255,255,255}, TTF_Font* font = nullptr);
@@ -51,30 +285,25 @@ private:
                           SDL_Color color = {255,255,255,255}, TTF_Font* font = nullptr);
     int drawTextWrapped(const std::string& text, int x, int y, int wrapWidth,
                         SDL_Color color = {255,255,255,255}, TTF_Font* font = nullptr, int maxHeight = 0);
-    void drawAddonIcon(int x, int y, int size, const std::string& name, const std::string& category, SDL_Texture* logoTex = nullptr);
     void drawRect(int x, int y, int w, int h, SDL_Color color);
     void drawFilledRect(int x, int y, int w, int h, SDL_Color color);
     void drawRoundRect(int x, int y, int w, int h, int r, SDL_Color color);
     void drawFilledRoundRect(int x, int y, int w, int h, int r, SDL_Color color);
-    void maskRoundedCorners(int x, int y, int w, int h, int r, SDL_Color bgColor);
     void drawSpinner(int cx, int cy, int radius);
-    void drawPoster(const MetaItem& item, int x, int y, int w, int h);
-    void drawNavBar();
-
     void handleInput();
-    void openSwkbd(std::string& output, const std::string& header = "", const std::string& initialText = "");
+    // Returns false when the user cancels
+    bool openSwkbd(std::string& output, const std::string& header = "", const std::string& initialText = "");
 
     void loadHomeCatalogs(bool force = false);
     void cleanCatalogImageCache();
     void refreshHome();
     const std::vector<CatalogRow>& getHomeDisplayCatalogs();
+    static std::string rowKey(const CatalogRow& row);
     void saveCurrentPlaybackProgress();
     void performSearch(const std::string& query);
-    void sortSearchResults();
     void loadDetail(const std::string& type, const std::string& id);
     void playStream(const Stream& stream);
     void startTorrentPolling();
-    void drawTopNavBar();
 
     SDL_Window* m_window = nullptr;
     SDL_Renderer* m_renderer = nullptr;
@@ -82,11 +311,16 @@ private:
     TTF_Font* m_fontNormal = nullptr;
     TTF_Font* m_fontSmall = nullptr;
     TTF_Font* m_fontLarge = nullptr;
+    TTF_Font* m_fontBold = nullptr;
+    TTF_Font* m_fontTitle = nullptr;
+    SDL_Texture* m_iconTexture = nullptr;
     SDL_Texture* m_pillTexture = nullptr;
 
     HttpClient m_http;
+    HttpClient m_homeHttp;
     HttpClient m_imageHttp;
     AddonClient m_addonClient;
+    AddonClient m_homeClient;
     AddonManager m_addonManager;
     Library m_library;
     ImageCache* m_imageCache = nullptr;
@@ -103,16 +337,16 @@ private:
 
     std::vector<CatalogRow> m_homeCatalogs;
     std::vector<CatalogRow> m_cachedDisplayCatalogs;
-    bool m_homeDisplayDirty = true;
+    std::atomic<bool> m_homeDisplayDirty{true};
     uint32_t m_lastLocalScanTime = 0;
     std::vector<MetaItem> m_cachedLocalVideos;
     int m_homeRowIndex = 0;
     int m_homeColIndex = 0;
-    int m_homeFilterIndex = 0; // 0 = All, 1 = Movies (TMDB), 2 = TV Shows (TMDB), 3 = Live TV, 4 = Add-ons
+    std::string m_homeType; // "" = all, else a type group from typeGroup()
+    std::vector<std::string> m_homeTypes;
 
     std::string m_searchQuery;
-    enum class SearchSort { YEAR_DESC, DEFAULT };
-    SearchSort m_searchSort = SearchSort::YEAR_DESC;
+    int m_searchSort = 0; // 0 = relevance, 1 = newest, 2 = rating, 3 = A-Z
     std::vector<MetaItem> m_searchResults;
     int m_searchIndex = 0;
 
@@ -142,8 +376,6 @@ private:
     int m_libraryIndex = 0;
     int m_addonTab = 0; // 0 = Installed, 1 = Discover
     int m_addonIndex = 0;
-    bool m_addonDiscoverPane = false;
-    int m_addonDiscoverIndex = 0;
     std::string m_addonActionText;
     int m_settingsIndex = 0;
     std::atomic<bool> m_loading{false};
@@ -162,7 +394,6 @@ private:
 
     // Cache size tracking
     uint32_t m_lastCacheCalcTime = 0;
-    std::string m_cachedCacheSizeStr = "Calculating...";
     uint64_t m_cachedImgBytes = 0;
     uint64_t m_cachedLogBytes = 0;
     uint64_t m_cachedHomeBytes = 0;
@@ -188,7 +419,6 @@ private:
     std::thread m_homeLoadingThread;
     std::atomic<bool> m_loadingSearch{false};
     std::mutex m_searchMutex;
-    std::thread m_searchThread;
     std::atomic<bool> m_loadingDetail{false};
     std::atomic<int> m_detailGeneration{0};
     
@@ -289,6 +519,8 @@ private:
     static constexpr const char* CACHE_DIR   = "sdmc:/switch/switchstream/imgcache";
     static constexpr const char* HOME_CACHE  = "sdmc:/switch/switchstream/home_cache.json";
     static constexpr const char* LOG_FILE    = "sdmc:/switch/switchstream/log.txt";
+    static constexpr const char* SEARCH_FILE = "sdmc:/switch/switchstream/search_history.txt";
+    static constexpr const char* ADDON_FILE  = "sdmc:/switch/switchstream/custom_addons.txt";
 #else
     static constexpr const char* DATA_DIR    = "./switchstream_data/";
     static constexpr const char* CONFIG_FILE = "./switchstream_data/addons.json";
@@ -296,16 +528,18 @@ private:
     static constexpr const char* CACHE_DIR   = "./switchstream_data/imgcache";
     static constexpr const char* HOME_CACHE  = "./switchstream_data/home_cache.json";
     static constexpr const char* LOG_FILE    = "./switchstream_data/log.txt";
+    static constexpr const char* SEARCH_FILE = "./switchstream_data/search_history.txt";
+    static constexpr const char* ADDON_FILE  = "./switchstream_data/custom_addons.txt";
 #endif
 
     struct DownloadJob {
         std::string url;
-        std::string titleKey;
+        int maxW = 0; // 0 = poster size
     };
 
     struct DownloadedImage {
         std::string url;
-        std::string titleKey;
+        int maxW = 0;
         std::string data;
     };
     std::vector<DownloadedImage> m_downloadedQueue;
@@ -321,7 +555,6 @@ private:
     std::condition_variable m_downloadQueueCV;
     void downloadWorkerLoop();
 
-    static std::string normalizeTitleKey(const std::string& title, const std::string& type);
     std::string getDiskCachePath(const std::string& key);
     bool readDiskCache(const std::string& path, std::string& outData);
     void writeDiskCache(const std::string& path, const std::string& data);

@@ -20,7 +20,8 @@ namespace ss {
 
 using namespace rapidjson;
 
-AddonManager::AddonManager(AddonClient& client) : m_client(client) {}
+AddonManager::AddonManager(AddonClient& client, AddonClient& homeClient)
+    : m_client(client), m_homeClient(homeClient) {}
 
 bool AddonManager::loadConfig(const std::string& configPath) {
     std::ifstream file(configPath);
@@ -95,22 +96,7 @@ bool AddonManager::loadConfig(const std::string& configPath) {
         for (auto& a : doc["addons"].GetArray()) {
             if (!a.IsObject() || !a.HasMember("url")) continue;
             std::string url = a["url"].GetString();
-            std::string lowUrl = url;
-            for (char& c : lowUrl) c = (char)tolower((unsigned char)c);
-            if (lowUrl.find("comet") != std::string::npos ||
-                lowUrl.find("sword-watch") != std::string::npos ||
-                lowUrl.find("nodebrid.fly.dev") != std::string::npos) {
-                continue; // Skip deprecated / requested removed addons
-            }
-
             std::string addonId = (a.HasMember("id") && a["id"].IsString()) ? a["id"].GetString() : "";
-            std::string lowId = addonId;
-            for (char& c : lowId) c = (char)tolower((unsigned char)c);
-            if (lowId.find("comet") != std::string::npos ||
-                lowId.find("swordwatch") != std::string::npos ||
-                lowId.find("nodebrid") != std::string::npos) {
-                continue;
-            }
 
             bool enabled = true;
             if (a.HasMember("enabled") && a["enabled"].IsBool())
@@ -174,6 +160,14 @@ bool AddonManager::loadConfig(const std::string& configPath) {
                             if (ex.IsString()) cat.extraSupported.push_back(ex.GetString());
                         }
                     }
+                    auto readList = [&c](const char* key, std::vector<std::string>& dst) {
+                        if (!c.HasMember(key) || !c[key].IsArray()) return;
+                        for (auto& v : c[key].GetArray()) {
+                            if (v.IsString()) dst.push_back(v.GetString());
+                        }
+                    };
+                    readList("requiredExtras", cat.requiredExtras);
+                    readList("genres", cat.genres);
                     if (cat.extraSupported.empty() && c.HasMember("extra") && c["extra"].IsArray()) {
                         for (auto& e : c["extra"].GetArray()) {
                             if (e.IsObject() && e.HasMember("name") && e["name"].IsString()) {
@@ -269,21 +263,18 @@ bool AddonManager::loadConfig(const std::string& configPath) {
                 }
             }
 
-            // Deduplicate by manifest ID on load — prevents two list entries for
-            // the same addon (e.g. Pengu plain URL + Pengu configured URL).
-            // Manifests without an ID (not yet fetched) are always added.
+            // Addons are identified by URL: the same addon may be installed twice
+            // with different configurations.
             {
                 std::lock_guard<std::mutex> lock(m_addonsMutex);
-                bool dupId = false;
-                if (!addon.manifest.id.empty()) {
-                    for (auto& existing : m_addons) {
-                        if (existing.manifest.id == addon.manifest.id) {
-                            dupId = true;
-                            break;
-                        }
+                bool dupUrl = false;
+                for (auto& existing : m_addons) {
+                    if (existing.transportUrl == addon.transportUrl) {
+                        dupUrl = true;
+                        break;
                     }
                 }
-                if (!dupId) {
+                if (!dupUrl) {
                     m_addons.push_back(std::move(addon));
                 }
             }
@@ -418,14 +409,16 @@ bool AddonManager::saveConfig(const std::string& configPath) const {
                     writer.Key("hasRequiredExtras");
                     writer.Bool(cat.hasRequiredExtras);
                 }
-                if (!cat.extraSupported.empty()) {
-                    writer.Key("extraSupported");
+                auto writeList = [&writer](const char* key, const std::vector<std::string>& list) {
+                    if (list.empty()) return;
+                    writer.Key(key);
                     writer.StartArray();
-                    for (const auto& ex : cat.extraSupported) {
-                        writer.String(ex.c_str());
-                    }
+                    for (const auto& v : list) writer.String(v.c_str());
                     writer.EndArray();
-                }
+                };
+                writeList("extraSupported", cat.extraSupported);
+                writeList("requiredExtras", cat.requiredExtras);
+                writeList("genres", cat.genres);
                 writer.EndObject();
             }
             writer.EndArray();
@@ -514,53 +507,122 @@ int AddonManager::getEnabledStreamAddonCount() const {
     return count;
 }
 
-bool AddonManager::installAddon(const std::string& transportUrl) {
-    // Reset warning suppression whenever addons are changed
-    m_suppressStreamAddonWarning = false;
+// Turn whatever the user typed or pasted into a manifest URL. Accepts stremio:// links,
+// web.stremio.com install links, /configure pages, and bare hosts.
+std::string AddonManager::normalizeAddonUrl(const std::string& input) {
+    std::string url;
+    for (char c : input) {
+        if (!isspace((unsigned char)c)) url += c;
+    }
+    size_t param = url.find("addon=http");
+    if (param == std::string::npos) param = url.find("addon=stremio");
+    if (param != std::string::npos && url.find("stremio.com") < param) {
+        std::string enc = url.substr(param + 6);
+        enc = enc.substr(0, enc.find('&'));
+        url.clear();
+        for (size_t i = 0; i < enc.size(); ++i) {
+            if (enc[i] == '%' && i + 2 < enc.size() && isxdigit((unsigned char)enc[i + 1]) && isxdigit((unsigned char)enc[i + 2])) {
+                url += (char)strtol(enc.substr(i + 1, 2).c_str(), nullptr, 16);
+                i += 2;
+            } else {
+                url += enc[i];
+            }
+        }
+    }
+    url = url.substr(0, url.find('#'));
+    if (url.empty()) return "";
 
-    // Check if already installed by URL
+    if (strncasecmp(url.c_str(), "stremio://", 10) == 0) url = "https://" + url.substr(10);
+    if (url.find("://") == std::string::npos) {
+        // Addons on the local network are normally served over plain HTTP
+        std::string host = url.substr(0, url.find('/'));
+        bool local = host.rfind("192.168.", 0) == 0 || host.rfind("10.", 0) == 0 || host.rfind("127.", 0) == 0 ||
+                     host.rfind("localhost", 0) == 0 || host.find(".local") != std::string::npos;
+        if (!local && host.rfind("172.", 0) == 0) {
+            int second = atoi(host.c_str() + 4);
+            local = second >= 16 && second <= 31;
+        }
+        url = (local ? "http://" : "https://") + url;
+    }
+    if (url.find("manifest.json") != std::string::npos) return url;
+
+    while (!url.empty() && url.back() == '/') url.pop_back();
+    const std::string configure = "/configure";
+    if (url.size() > configure.size() && url.compare(url.size() - configure.size(), configure.size(), configure) == 0) {
+        url.resize(url.size() - configure.size());
+    }
+    return url + "/manifest.json";
+}
+
+bool AddonManager::installAddon(const std::string& transportUrl, std::string* err, std::string* nameOut) {
     {
         std::lock_guard<std::mutex> lock(m_addonsMutex);
         for (auto& a : m_addons) {
-            if (a.transportUrl == transportUrl) return true;
+            if (a.transportUrl == transportUrl) {
+                if (err) *err = a.manifest.name + " is already installed";
+                return false;
+            }
         }
     }
 
     InstalledAddon addon;
     addon.transportUrl = transportUrl;
-    addon.manifest.transportUrl = transportUrl;
     addon.enabled = true;
-
-    if (!m_client.fetchManifest(transportUrl, addon.manifest)) {
-        // Even if manifest fetch fails (e.g. offline/timeout), populate fallbacks
-        addon.manifest.name = getAddonFallbackName(transportUrl);
-        addon.manifest.description = getAddonFallbackDesc(transportUrl);
-        addon.manifest.id = getAddonFallbackId(transportUrl);
-    } else {
-        if (addon.manifest.name.empty()) addon.manifest.name = getAddonFallbackName(transportUrl);
-        if (addon.manifest.description.empty()) addon.manifest.description = getAddonFallbackDesc(transportUrl);
-        if (addon.manifest.id.empty()) addon.manifest.id = getAddonFallbackId(transportUrl);
+    if (!m_client.fetchManifest(transportUrl, addon.manifest, err)) return false;
+    if (addon.manifest.configurationRequired) {
+        if (err) *err = addon.manifest.name + " must be configured first: open its /configure page in a browser and use the link it gives you";
+        return false;
     }
     addon.manifest.transportUrl = transportUrl;
+    if (nameOut) *nameOut = addon.manifest.name;
 
-    {
+    // Reset warning suppression whenever addons are changed
+    m_suppressStreamAddonWarning = false;
+    std::lock_guard<std::mutex> lock(m_addonsMutex);
+    m_freshManifests.insert(transportUrl);
+    m_addons.push_back(std::move(addon));
+    sortAddons();
+    return true;
+}
+
+bool AddonManager::refreshManifests(std::function<bool()> shouldCancel) {
+    bool changed = false;
+    for (const auto& a : getAddons()) {
+        if (shouldCancel && shouldCancel()) break;
+        if (!a.enabled || a.transportUrl.rfind("local:", 0) == 0) continue;
+        {
+            std::lock_guard<std::mutex> lock(m_addonsMutex);
+            if (m_freshManifests.count(a.transportUrl)) continue;
+        }
+        AddonManifest fresh;
+        if (!m_client.fetchManifest(a.transportUrl, fresh)) continue;
         std::lock_guard<std::mutex> lock(m_addonsMutex);
-        // Deduplicate by manifest ID — same addon, different URL (e.g. Pengu)
-        if (!addon.manifest.id.empty()) {
-            for (auto& a : m_addons) {
-                if (a.manifest.id == addon.manifest.id) {
-                    a.transportUrl = transportUrl;
-                    a.manifest     = addon.manifest;
-                    a.manifest.transportUrl = transportUrl;
-                    sortAddons();
-                    return true;
-                }
+        for (auto& cur : m_addons) {
+            if (cur.transportUrl == a.transportUrl) {
+                if (fresh.logo.empty()) fresh.logo = cur.manifest.logo;
+                cur.manifest = std::move(fresh);
+                m_freshManifests.insert(a.transportUrl);
+                m_revision++;
+                changed = true;
+                break;
             }
         }
-        m_addons.push_back(std::move(addon));
-        sortAddons();
     }
-    return true;
+    return changed;
+}
+
+bool AddonManager::fetchCatalogPage(const std::string& transportUrl, const std::string& type,
+                                    const std::string& catalogId, const std::string& genre,
+                                    int skip, CatalogResponse& out) {
+    AddonManifest manifest;
+    {
+        std::lock_guard<std::mutex> lock(m_addonsMutex);
+        for (const auto& a : m_addons) {
+            if (a.transportUrl == transportUrl) manifest = a.manifest;
+        }
+    }
+    manifest.transportUrl = transportUrl;
+    return m_client.fetchCatalog(manifest, type, catalogId, skip, out, genre);
 }
 
 void AddonManager::addAddon(const InstalledAddon& addon) {
@@ -589,6 +651,7 @@ void AddonManager::removeAddon(const std::string& addonId) {
             [&](const InstalledAddon& a) { return a.manifest.id == addonId || a.transportUrl == addonId; }),
         m_addons.end()
     );
+    m_revision++;
 }
 
 void AddonManager::toggleAddon(const std::string& addonId) {
@@ -615,6 +678,7 @@ void AddonManager::setAddonEnabled(const std::string& addonIdOrUrl, bool enabled
 }
 
 void AddonManager::sortAddons() {
+    m_revision++;
     std::stable_sort(m_addons.begin(), m_addons.end(), [](const InstalledAddon& a, const InstalledAddon& b) {
         if (a.enabled != b.enabled) {
             return a.enabled > b.enabled; // true (active) comes before false (disabled)
@@ -625,7 +689,14 @@ void AddonManager::sortAddons() {
 
 void AddonManager::ensureManifest(InstalledAddon& addon) {
     if (addon.manifest.transportUrl.empty()) addon.manifest.transportUrl = addon.transportUrl;
-    if (addon.manifest.resources.empty() || addon.manifest.catalogs.empty()) {
+    // Stream-only addons legitimately have no catalogs; refetching them on every query is wasted time
+    bool missingCatalogs = false;
+    if (addon.manifest.catalogs.empty()) {
+        for (const auto& r : addon.manifest.resources) {
+            if (r.name == "catalog") missingCatalogs = true;
+        }
+    }
+    if (addon.manifest.resources.empty() || missingCatalogs) {
         if (m_client.fetchManifest(addon.transportUrl, addon.manifest)) {
             addon.manifest.transportUrl = addon.transportUrl;
             std::lock_guard<std::mutex> lock(m_addonsMutex);
@@ -633,6 +704,7 @@ void AddonManager::ensureManifest(InstalledAddon& addon) {
                 if (a.transportUrl == addon.transportUrl) {
                     a.manifest = addon.manifest;
                     a.manifest.transportUrl = addon.transportUrl;
+                    m_revision++;
                     break;
                 }
             }
@@ -831,7 +903,7 @@ void AddonManager::getHomeCatalogsProgressive(
 
         // If still empty, fetch manifest quickly
         if (addon.manifest.catalogs.empty()) {
-            if (m_client.fetchManifest(addon.transportUrl, addon.manifest)) {
+            if (m_homeClient.fetchManifest(addon.transportUrl, addon.manifest)) {
                 addon.manifest.transportUrl = addon.transportUrl;
                 std::lock_guard<std::mutex> lock(m_addonsMutex);
                 for (auto& a : m_addons) {
@@ -890,7 +962,7 @@ void AddonManager::getHomeCatalogsProgressive(
                 if (manifest.transportUrl.empty()) manifest.transportUrl = job.addon.transportUrl;
 
                 CatalogResponse resp;
-                if (m_client.fetchCatalog(manifest, job.cat.type, job.cat.id, 0, resp)) {
+                if (m_homeClient.fetchCatalog(manifest, job.cat.type, job.cat.id, 0, resp)) {
                     if (shouldCancel && shouldCancel()) return;
                     if (!resp.metas.empty()) {
                         CatalogRow row;
@@ -970,24 +1042,22 @@ bool AddonManager::itemMatchesQuery(const std::string& title, const std::string&
     return (tokenCount > 0 && allMatched);
 }
 
-std::vector<MetaItem> AddonManager::search(const std::string& query,
-                                           const std::string& type) {
+void AddonManager::search(const std::string& query,
+                          std::function<void(std::vector<MetaItem>&&)> onResults) {
     std::vector<InstalledAddon> localAddons;
     {
         std::lock_guard<std::mutex> lock(m_addonsMutex);
         localAddons = m_addons;
     }
 
-    using ItemVec = std::vector<MetaItem>;
-    std::vector<std::future<ItemVec>> futures;
+    std::vector<std::future<void>> futures;
     futures.reserve(localAddons.size());
 
     for (auto addon : localAddons) {
         if (!addon.enabled) continue;
         futures.push_back(std::async(std::launch::async,
-            [this, addon, query, type]() mutable -> ItemVec {
+            [this, addon, query, onResults]() mutable {
                 ensureManifest(addon);
-                ItemVec results;
 
                 struct Target {
                     CatalogDef cat;
@@ -997,7 +1067,6 @@ std::vector<MetaItem> AddonManager::search(const std::string& query,
 
                 // 1. Catalogs with explicit search support or search in id/name
                 for (const auto& cat : addon.manifest.catalogs) {
-                    if (!type.empty() && cat.type != type) continue;
                     bool hasSearch = false;
                     for (const auto& ex : cat.extraSupported) {
                         if (ex == "search") { hasSearch = true; break; }
@@ -1006,16 +1075,19 @@ std::vector<MetaItem> AddonManager::search(const std::string& query,
                     for (char& c : catIdLow) c = (char)tolower((unsigned char)c);
                     if (catIdLow.find("search") != std::string::npos) hasSearch = true;
 
+                    // A catalog that also insists on e.g. a genre can't answer a plain search
+                    if (!cat.requiredExtras.empty() && !cat.requiresOnly("search")) hasSearch = false;
+
                     if (hasSearch) {
                         targets.push_back({cat, true});
                     }
                 }
 
-                // 2. If no catalog explicitly declares search, query up to 3 primary catalogs
+                // 2. If no catalog can search, filter the first page of up to 3 primary catalogs ourselves
                 if (targets.empty() && !addon.manifest.catalogs.empty()) {
                     int moviesAdded = 0, seriesAdded = 0, otherAdded = 0;
                     for (const auto& cat : addon.manifest.catalogs) {
-                        if (!type.empty() && cat.type != type) continue;
+                        if (cat.hasRequiredExtras) continue;
                         if (cat.type == "movie" && moviesAdded < 2) {
                             targets.push_back({cat, false});
                             moviesAdded++;
@@ -1032,7 +1104,11 @@ std::vector<MetaItem> AddonManager::search(const std::string& query,
 
                 for (const auto& tgt : targets) {
                     CatalogResponse resp;
-                    if (m_client.searchCatalog(addon.manifest, tgt.cat.type, tgt.cat.id, query, resp)) {
+                    bool ok = tgt.explicitSearch
+                        ? m_client.searchCatalog(addon.manifest, tgt.cat.type, tgt.cat.id, query, resp)
+                        : m_client.fetchCatalog(addon.manifest, tgt.cat.type, tgt.cat.id, 0, resp);
+                    if (ok) {
+                        std::vector<MetaItem> results;
                         printf("[AddonManager] Addon '%s' (%s - %s) returned %zu search results for '%s'\n",
                                addon.manifest.name.c_str(), tgt.cat.type.c_str(), tgt.cat.id.c_str(), resp.metas.size(), query.c_str());
                         for (auto& meta : resp.metas) {
@@ -1045,36 +1121,15 @@ std::vector<MetaItem> AddonManager::search(const std::string& query,
                             meta.addonName = addon.manifest.name;
                             results.push_back(std::move(meta));
                         }
+                        if (!results.empty()) onResults(std::move(results));
                     } else {
                         printf("[AddonManager] Addon '%s' (%s - %s) search failed for '%s'\n",
                                addon.manifest.name.c_str(), tgt.cat.type.c_str(), tgt.cat.id.c_str(), query.c_str());
                     }
                 }
-                return results;
             }));
     }
-
-    std::vector<MetaItem> results;
-    std::unordered_set<std::string> seenIds;
-    for (auto& fut : futures) {
-        auto items = fut.get();
-        for (auto& item : items) {
-            if (item.id.empty()) continue;
-            if (seenIds.insert(item.id).second) {
-                results.push_back(std::move(item));
-            } else {
-                for (auto& existing : results) {
-                    if (existing.id == item.id) {
-                        if (existing.addonName.find(item.addonName) == std::string::npos) {
-                            existing.addonName += ", " + item.addonName;
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    return results;
+    for (auto& fut : futures) fut.get();
 }
 
 bool AddonManager::getMeta(const std::string& type, const std::string& id,
@@ -1086,6 +1141,7 @@ bool AddonManager::getMeta(const std::string& type, const std::string& id,
     }
 
     for (auto& addon : localAddons) {
+        if (!addon.enabled) continue;
         ensureManifest(addon);
         if (!addonHandles(addon, "meta", type, id)) continue;
         if (m_client.fetchMeta(addon.manifest, type, id, out))
@@ -1147,7 +1203,7 @@ std::vector<Stream> AddonManager::getAllStreams(const std::string& type,
                     match = true;
                 }
             }
-            if (!match) continue;
+            if (match) continue;
         }
 
         futures.push_back(std::async(std::launch::async,

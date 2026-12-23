@@ -15,7 +15,9 @@ SOURCES = source/main.cpp \
           source/net/http_client.cpp \
           source/net/image_cache.cpp \
           source/player/player.cpp \
-          source/player/curl_stream.cpp
+          source/player/curl_stream.cpp \
+          source/simulator/torrent_stub.cpp \
+          $(wildcard source/ui/*.cpp)
 
 OBJECTS = $(SOURCES:.cpp=.o)
 TARGET = switchstream_sim

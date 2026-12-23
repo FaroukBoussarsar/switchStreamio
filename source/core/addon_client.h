@@ -19,14 +19,16 @@ public:
 
     // Fetch and parse addon manifest from transport URL
     // transportUrl should end with /manifest.json or we append it
-    bool fetchManifest(const std::string& transportUrl, AddonManifest& out);
+    // On failure, `err` (optional) receives a message suitable for the user
+    bool fetchManifest(const std::string& transportUrl, AddonManifest& out, std::string* err = nullptr);
 
     // Fetch catalog
     bool fetchCatalog(const AddonManifest& addon,
                       const std::string& type,
                       const std::string& catalogId,
                       int skip,
-                      CatalogResponse& out);
+                      CatalogResponse& out,
+                      const std::string& genre = "");
 
     // Fetch catalog with search query
     bool searchCatalog(const AddonManifest& addon,

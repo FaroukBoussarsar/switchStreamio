@@ -8,6 +8,7 @@
 // Using rapidjson for lightweight parsing
 #include <rapidjson/document.h>
 #include <rapidjson/error/en.h>
+#include <algorithm>
 
 namespace ss {
 
@@ -37,6 +38,26 @@ static std::vector<std::string> getStringArray(const Value& obj, const char* key
     return result;
 }
 
+// Percent-encode a path segment (same reserved set as encodeURIComponent, but keeps ':' readable)
+static std::string encodeSegment(const std::string& in) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(in.size());
+    for (unsigned char c : in) {
+        bool safe = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                    c == '-' || c == '_' || c == '.' || c == '~' || c == '!' || c == '*' ||
+                    c == '(' || c == ')' || c == ':';
+        if (safe) {
+            out += (char)c;
+        } else {
+            out += '%';
+            out += hex[c >> 4];
+            out += hex[c & 15];
+        }
+    }
+    return out;
+}
+
 static MetaItem parseMetaItem(const Value& obj) {
     MetaItem item;
     item.id          = getString(obj, "id");
@@ -48,6 +69,7 @@ static MetaItem parseMetaItem(const Value& obj) {
     item.name        = getString(obj, "name");
     item.poster      = getString(obj, "poster");
     item.background  = getString(obj, "background");
+    item.logo        = getString(obj, "logo");
     item.description = getString(obj, "description");
     item.releaseInfo = getString(obj, "releaseInfo");
     item.runtime     = getString(obj, "runtime");
@@ -334,8 +356,7 @@ static bool isLiveTvCatalog(const AddonManifest& addon, const std::string& catal
     return trans.find("indian-livetv") != std::string::npos ||
            trans.find("indian.tv") != std::string::npos ||
            trans.find("indian_tv") != std::string::npos ||
-           cid == "zee5_home" || cid == "sliv_home" || cid == "mx_home" ||
-           cid.find("livetv") != std::string::npos;
+           cid == "zee5_home" || cid == "sliv_home" || cid == "mx_home";
 }
 
 static const VerifiedChannel* findVerifiedChannel(const std::string& idOrName) {
@@ -392,7 +413,11 @@ std::string AddonClient::baseUrl(const std::string& transportUrl) const {
     return base;
 }
 
-bool AddonClient::fetchManifest(const std::string& transportUrl, AddonManifest& out) {
+bool AddonClient::fetchManifest(const std::string& transportUrl, AddonManifest& out, std::string* err) {
+    auto fail = [err](const std::string& msg) {
+        if (err) *err = msg;
+        return false;
+    };
     if (transportUrl.rfind("local:", 0) == 0 || transportUrl.rfind("local://", 0) == 0) return false;
     std::string url = transportUrl;
     if (url.find("manifest.json") == std::string::npos) {
@@ -401,12 +426,17 @@ bool AddonClient::fetchManifest(const std::string& transportUrl, AddonManifest& 
     }
 
     auto resp = m_http.get(url, 10);
-    if (!resp.ok()) return false;
+    if (!resp.ok()) {
+        return fail(resp.statusCode > 0 ? "The addon server answered with error " + std::to_string(resp.statusCode)
+                                        : "Could not reach the addon server");
+    }
 
     Document doc;
     doc.Parse(resp.body.c_str());
-    if (doc.HasParseError() || !doc.IsObject()) return false;
+    if (doc.HasParseError() || !doc.IsObject() || getString(doc, "id").empty() || getString(doc, "name").empty())
+        return fail("That link is not a Stremio addon manifest");
 
+    out = AddonManifest();
     out.id          = getString(doc, "id");
     out.version     = getString(doc, "version");
     out.name        = getString(doc, "name");
@@ -416,6 +446,12 @@ bool AddonClient::fetchManifest(const std::string& transportUrl, AddonManifest& 
     out.types       = getStringArray(doc, "types");
     out.idPrefixes  = getStringArray(doc, "idPrefixes");
     out.transportUrl = transportUrl;
+    if (doc.HasMember("behaviorHints") && doc["behaviorHints"].IsObject()) {
+        const auto& bh = doc["behaviorHints"];
+        out.configurationRequired = bh.HasMember("configurationRequired") &&
+                                    bh["configurationRequired"].IsBool() &&
+                                    bh["configurationRequired"].GetBool();
+    }
 
     // Parse catalogs
     if (doc.HasMember("catalogs") && doc["catalogs"].IsArray()) {
@@ -439,20 +475,23 @@ bool AddonClient::fetchManifest(const std::string& transportUrl, AddonManifest& 
             }
 
             // Check if any extra has isRequired:true (meaning catalog won't work without it)
-            cat.hasRequiredExtras = false;
-            if (c.HasMember("extraRequired") && c["extraRequired"].IsArray() &&
-                c["extraRequired"].GetArray().Size() > 0) {
-                cat.hasRequiredExtras = true;
-            }
-            if (!cat.hasRequiredExtras && c.HasMember("extra") && c["extra"].IsArray()) {
+            cat.requiredExtras = getStringArray(c, "extraRequired");
+            cat.genres = getStringArray(c, "genres"); // legacy notation
+            if (c.HasMember("extra") && c["extra"].IsArray()) {
                 for (auto& e : c["extra"].GetArray()) {
-                    if (e.IsObject() && e.HasMember("isRequired") &&
-                        e["isRequired"].IsBool() && e["isRequired"].GetBool()) {
-                        cat.hasRequiredExtras = true;
-                        break;
+                    if (!e.IsObject()) continue;
+                    std::string extraName = getString(e, "name");
+                    if (extraName == "genre") {
+                        auto options = getStringArray(e, "options");
+                        if (!options.empty()) cat.genres = std::move(options);
+                    }
+                    if (e.HasMember("isRequired") && e["isRequired"].IsBool() && e["isRequired"].GetBool() &&
+                        std::find(cat.requiredExtras.begin(), cat.requiredExtras.end(), extraName) == cat.requiredExtras.end()) {
+                        cat.requiredExtras.push_back(extraName);
                     }
                 }
             }
+            cat.hasRequiredExtras = !cat.requiredExtras.empty();
 
             out.catalogs.push_back(std::move(cat));
         }
@@ -484,10 +523,12 @@ bool AddonClient::fetchCatalog(const AddonManifest& addon,
                                 const std::string& type,
                                 const std::string& catalogId,
                                 int skip,
-                                CatalogResponse& out) {
+                                CatalogResponse& out,
+                                const std::string& genre) {
     // If this is an Indian Live TV catalog, serve verified active HLS channels directly
     if (isLiveTvCatalog(addon, catalogId)) {
         out.metas.clear();
+        if (skip > 0) return true; // built-in list has a single page
         ChannelCategory targetCat = ChannelCategory::NATIONAL;
         bool filterCategory = false;
 
@@ -548,10 +589,11 @@ bool AddonClient::fetchCatalog(const AddonManifest& addon,
         return false;
     }
 
-    std::string url = base + "/catalog/" + type + "/" + catalogId;
-    if (skip > 0) {
-        url += "/skip=" + std::to_string(skip);
-    }
+    std::string url = base + "/catalog/" + encodeSegment(type) + "/" + encodeSegment(catalogId);
+    std::string extra;
+    if (!genre.empty()) extra = "genre=" + encodeSegment(genre);
+    if (skip > 0) extra += (extra.empty() ? "skip=" : "&skip=") + std::to_string(skip);
+    if (!extra.empty()) url += "/" + extra;
     url += ".json";
 
     auto resp = m_http.get(url, 12);
@@ -565,8 +607,6 @@ bool AddonClient::fetchCatalog(const AddonManifest& addon,
                     if (!m.IsObject()) continue;
                     out.metas.push_back(parseMetaItem(m));
                 }
-            }
-            if (!out.metas.empty()) {
                 out.hasMore = doc.HasMember("hasMore") && doc["hasMore"].IsBool() && doc["hasMore"].GetBool();
                 if (out.metas.size() >= 20) out.hasMore = true;
                 return true;
@@ -609,20 +649,11 @@ bool AddonClient::searchCatalog(const AddonManifest& addon,
         out.hasMore = false;
         return !out.metas.empty();
     }
-    // URL-encode the query minimally
-    std::string encoded;
-    for (char c : query) {
-        if (c == ' ') encoded += "%20";
-        else if (c == '&') encoded += "%26";
-        else if (c == '=') encoded += "%3D";
-        else encoded += c;
-    }
-
     std::string base = baseUrl(addon.transportUrl);
     if (base.empty()) return false;
     std::string url = base
-        + "/catalog/" + type + "/" + catalogId
-        + "/search=" + encoded + ".json";
+        + "/catalog/" + encodeSegment(type) + "/" + encodeSegment(catalogId)
+        + "/search=" + encodeSegment(query) + ".json";
 
     printf("[AddonClient] Searching URL: %s\n", url.c_str());
 
@@ -665,7 +696,7 @@ bool AddonClient::fetchMeta(const AddonManifest& addon,
     std::string base = baseUrl(addon.transportUrl);
     if (!base.empty()) {
         std::string url = base
-            + "/meta/" + type + "/" + id + ".json";
+            + "/meta/" + encodeSegment(type) + "/" + encodeSegment(id) + ".json";
 
         auto resp = m_http.get(url, 10);
         if (resp.ok()) {
@@ -710,7 +741,7 @@ bool AddonClient::fetchStreams(const AddonManifest& addon,
     std::string base = baseUrl(addon.transportUrl);
     if (!base.empty()) {
         std::string url = base
-            + "/stream/" + type + "/" + videoId + ".json";
+            + "/stream/" + encodeSegment(type) + "/" + encodeSegment(videoId) + ".json";
 
         auto resp = m_http.get(url, 45); // streams: 45s timeout for upstream scrapers
         if (resp.ok()) {
@@ -789,7 +820,7 @@ bool AddonClient::fetchSubtitles(const AddonManifest& addon,
     if (addon.transportUrl.empty() || type.empty() || id.empty()) return false;
 
     std::string url = baseUrl(addon.transportUrl)
-        + "/subtitles/" + type + "/" + id + ".json";
+        + "/subtitles/" + encodeSegment(type) + "/" + encodeSegment(id) + ".json";
 
     auto resp = m_http.get(url, 8);
     if (!resp.ok() || resp.body.empty()) return false;

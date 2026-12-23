@@ -3,6 +3,7 @@
 // ─────────────────────────────────────────────
 
 #include "image_cache.h"
+#include <algorithm>
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
 
@@ -30,7 +31,21 @@ SDL_Texture* ImageCache::get(const std::string& url) {
     return it->second.first.texture.get();
 }
 
-SDL_Texture* ImageCache::store(const std::string& url, const void* data, size_t dataSize) {
+// Halve repeatedly before the final resize: a single bilinear pass aliases badly beyond 2x
+static SDL_Surface* downscale(SDL_Surface* src, int w, int h) {
+    SDL_Surface* cur = SDL_ConvertSurfaceFormat(src, SDL_PIXELFORMAT_ARGB8888, 0);
+    while (cur) {
+        bool last = cur->w <= w * 2 || cur->h <= h * 2;
+        SDL_Surface* next = SDL_CreateRGBSurfaceWithFormat(0, last ? w : cur->w / 2, last ? h : cur->h / 2, 32, SDL_PIXELFORMAT_ARGB8888);
+        if (next) SDL_SoftStretchLinear(cur, nullptr, next, nullptr);
+        SDL_FreeSurface(cur);
+        cur = next;
+        if (last) break;
+    }
+    return cur;
+}
+
+SDL_Texture* ImageCache::store(const std::string& url, const void* data, size_t dataSize, int maxW) {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
     // If already cached, return existing
     if (has(url)) return get(url);
@@ -44,19 +59,14 @@ SDL_Texture* ImageCache::store(const std::string& url, const void* data, size_t 
 
     SDL_Surface* targetSurface = surface;
     SDL_Surface* downscaled = nullptr;
-    // On Switch 720p/1080p, cards are 150x225 and detail poster is 270x405.
-    // Downscale oversized images (> 300x450) to save massive amounts of RAM/VRAM.
-    if (surface->w > 300 || surface->h > 450) {
-        int targetW = 300;
-        int targetH = (surface->h * targetW) / surface->w;
-        if (targetH < 1) targetH = 1;
-        downscaled = SDL_CreateRGBSurface(0, targetW, targetH, 32,
-                                          0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
-        if (downscaled) {
-            SDL_SetSurfaceBlendMode(surface, SDL_BLENDMODE_NONE);
-            SDL_BlitScaled(surface, nullptr, downscaled, nullptr);
-            targetSurface = downscaled;
-        }
+    // Posters are drawn at most 300x450; downscale oversized images to save RAM/VRAM.
+    // Backgrounds and logos ask for a larger limit.
+    const int limitW = maxW > 0 ? maxW : 300;
+    const int limitH = maxW > 0 ? maxW : 450;
+    if (surface->w > limitW || surface->h > limitH) {
+        double scale = std::min((double)limitW / surface->w, (double)limitH / surface->h);
+        downscaled = downscale(surface, std::max(1, (int)(surface->w * scale)), std::max(1, (int)(surface->h * scale)));
+        if (downscaled) targetSurface = downscaled;
     }
 
     SDL_Texture* rawTex = SDL_CreateTextureFromSurface(m_renderer, targetSurface);
@@ -84,24 +94,6 @@ SDL_Texture* ImageCache::store(const std::string& url, const void* data, size_t 
     m_currentBytes += estimatedBytes;
 
     return texture.get();
-}
-
-void ImageCache::addAlias(const std::string& aliasKey, const std::string& targetKey) {
-    if (aliasKey.empty() || aliasKey == targetKey) return;
-    std::lock_guard<std::recursive_mutex> lock(m_mutex);
-    auto it = m_cache.find(targetKey);
-    if (it == m_cache.end()) return;
-
-    auto existing = m_cache.find(aliasKey);
-    if (existing != m_cache.end()) {
-        m_lruOrder.erase(existing->second.second);
-        m_cache.erase(existing);
-    }
-
-    m_lruOrder.push_front(aliasKey);
-    CacheEntry entry = it->second.first;
-    entry.estimatedBytes = 0; // Already accounted for in targetKey
-    m_cache[aliasKey] = { entry, m_lruOrder.begin() };
 }
 
 bool ImageCache::has(const std::string& url) const {

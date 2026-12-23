@@ -10,6 +10,8 @@
 #include <string>
 #include <mutex>
 #include <functional>
+#include <atomic>
+#include <set>
 
 namespace ss {
 
@@ -28,7 +30,9 @@ struct CatalogRow {
 
 class AddonManager {
 public:
-    explicit AddonManager(AddonClient& client);
+    // Home feed requests go through their own client so reloading the home
+    // screen can cancel them without aborting a search or stream lookup.
+    AddonManager(AddonClient& client, AddonClient& homeClient);
 
     // Load installed addons from SD card config
     bool loadConfig(const std::string& configPath);
@@ -36,8 +40,23 @@ public:
     // Save installed addons to SD card
     bool saveConfig(const std::string& configPath) const;
 
-    // Install addon by transport URL (fetches manifest)
-    bool installAddon(const std::string& transportUrl);
+    // Turn user input (stremio:// link, /configure page, bare host...) into a manifest URL
+    static std::string normalizeAddonUrl(const std::string& input);
+
+    // Install addon by transport URL. Fails with a user-facing message in `err`
+    // when the manifest can't be fetched or the addon is already installed.
+    bool installAddon(const std::string& transportUrl, std::string* err = nullptr, std::string* nameOut = nullptr);
+
+    // Re-download the manifest of enabled addons (once per run). True if any was updated.
+    bool refreshManifests(std::function<bool()> shouldCancel = nullptr);
+
+    // Changes whenever the addon list or a manifest changes
+    int revision() const { return m_revision.load(); }
+
+    // Fetch one page of a catalog, optionally filtered by genre
+    bool fetchCatalogPage(const std::string& transportUrl, const std::string& type,
+                          const std::string& catalogId, const std::string& genre,
+                          int skip, CatalogResponse& out);
 
     // Directly register an addon without blocking on network manifest fetch
     void addAddon(const InstalledAddon& addon);
@@ -69,8 +88,9 @@ public:
         std::function<void(CatalogRow&& row)> onRowLoaded,
         std::function<bool()> shouldCancel = nullptr);
 
-    // Search across all addons
-    std::vector<MetaItem> search(const std::string& query, const std::string& type = "");
+    // Search every enabled addon in parallel. onResults is called from worker threads,
+    // once per matching catalog as soon as it answers; returns when all are done.
+    void search(const std::string& query, std::function<void(std::vector<MetaItem>&&)> onResults);
 
     // Get meta from best available addon
     bool getMeta(const std::string& type, const std::string& id, MetaResponse& out);
@@ -153,6 +173,9 @@ private:
                       const std::string& id = "") const;
 
     AddonClient& m_client;
+    AddonClient& m_homeClient;
+    std::atomic<int> m_revision{0};
+    std::set<std::string> m_freshManifests; // guarded by m_addonsMutex
     std::vector<InstalledAddon> m_addons;
     mutable std::mutex m_addonsMutex;
     std::string m_torrserverHost = "http://127.0.0.1:8090";

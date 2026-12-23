@@ -29,63 +29,8 @@
 #include "torrent/torrent.h"
 #include "torrent/torrent_stream.h"
 #include "pill_asset.h"
-
-// Switch screen: 1280x720
-static constexpr int SCREEN_W = 1280;
-static constexpr int SCREEN_H = 720;
-
-// Color palette — True Black OLED theme with Clean White Minimalist Accent
-static constexpr SDL_Color BG_COLOR       = {0,   0,   0,   255}; // True OLED Black (#000000)
-static constexpr SDL_Color CARD_COLOR     = {14,  14,  16,  255}; // Deep dark card (#0e0e10)
-static constexpr SDL_Color CARD_HL        = {28,  28,  34,  255}; // Dark highlight
-static constexpr SDL_Color ACCENT         = {255, 255, 255, 255}; // Pure clean White (#ffffff)
-static constexpr SDL_Color ACCENT_MUTED   = {200, 200, 205, 255}; // Muted white/silver
-static constexpr SDL_Color TEXT_PRIMARY    = {255, 255, 255, 255}; // Crisp bright white
-static constexpr SDL_Color TEXT_SECONDARY  = {150, 150, 155, 255}; // Soft neutral gray
-static constexpr SDL_Color NAV_BG         = {0,   0,   0,   255}; // True OLED Black (#000000)
-static constexpr SDL_Color NAV_CONTAINER  = {14,  14,  18,  245}; // Dark container
-static constexpr SDL_Color NAV_BORDER     = {40,  40,  46,  180}; // Border
-
-// Poster dimensions
-static constexpr int POSTER_W = 150;
-static constexpr int POSTER_H = 225;
-static constexpr int POSTER_GAP = 16;
-static constexpr int ROW_HEIGHT = 286;
-
-struct DiscoverAddon {
-    std::string name;
-    std::string description;
-    std::string url;
-};
-
-static const std::vector<DiscoverAddon> DISCOVER_ADDONS = {
-    // --- Catalog & Streaming Addons (provide home content & streams) ---
-    {"Cinemeta", "The official addon for movie and series catalogs & search.", "https://v3-cinemeta.strem.io/manifest.json"},
-    {"yastream", "Asian dramas, series & movies catalog with direct HTTP streaming.", "https://yastream-dev.tamthai.de/eyJjYXRhbG9ncyI6W10sImNhdGFsb2ciOlsia2lzc2toIiwib25ldG91Y2h0diJdLCJzdHJlYW0iOlsia2lzc2toIiwib25ldG91Y2h0diIsIm1rdmRyYW1hIiwiaWRyYW1hIiwia2twaGltIiwib3BoaW0iXSwibnNmdyI6ZmFsc2UsImluZm8iOmZhbHNlLCJwb3N0ZXIiOiJ4cmRiIiwibWZwVXJsIjoiIiwidGJLZXkiOiIiLCJtZnBQYXNzIjoiIn0=/manifest.json"},
-    {"K-Drama Crush", "Asian and Korean drama catalog (curated feeds & latest titles).", "https://83e20802dcf1-kdramacrush.baby-beamup.club/manifest.json"},
-    {"Streaming Catalogs", "Trending movies & series from Netflix, HBO Max, Disney+, Prime Video, Apple TV+.", "https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json"},
-    {"Dramayo", "Asian dramas, anime, series and movies catalog & streaming access.", "https://dramayo.stream/manifest.json"},
-    {"IndiaStreams", "Trending movies and shows from Indian platforms (Tamil, Hindi, Telugu).", "https://indiastreams.rdata.in/manifest.json"},
-    {"Indian Regional Catalog", "Indian regional movies catalog by language (Tamil, Telugu, Hindi, Malayalam).", "https://83e20802dcf1-indian-streams.baby-beamup.club/manifest.json"},
-    {"Indian Live TV", "Watch 250+ Indian Live TV channels from Zee5, SonyLIV, and MX Player.", "https://stremio-indian-livetv-1-nsw.vercel.app/manifest.json"},
-    {"TMDB Collections", "Movie collections and sagas grouped by franchise.", "https://61ab9c85a149-tmdb-collections.baby-beamup.club/manifest.json"},
-    {"AnimeStream", "Anime streaming catalog and metadata provider.", "https://animestream-addon.keypop3750.workers.dev/manifest.json"},
-
-    // --- Stream Scrapers & Providers (provide playable stream links) ---
-    {"WebStreamrMBG", "HTTP streams for movies & series from web providers (VidSrc, MovieBox, etc.).", "https://87d6a6ef6b58-webstreamrmbg.baby-beamup.club/manifest.json"},
-    {"TorrentsDB", "Multi-tracker torrent search supporting Indian (1TamilMV, TamilBlasters) & global sources.", "https://torrentsdb.com/manifest.json"},
-    {"Torrentio", "Torrent streams from YTS, RARBG, 1337x, ThePirateBay, KickassTorrents, etc.", "https://torrentio.strem.fun/manifest.json"},
-    {"Filtorrent", "Curated & shaped Torrentio + TorrentsDB streams with resolution filtering.", "https://ce8c71dcef3b-filtorrent.baby-beamup.club/manifest.json"},
-    {"ThePirateBay+", "ThePirateBay+ torrent streams provider.", "https://thepiratebay-plus.strem.fun/manifest.json"},
-    {"InMax", "Indian and regional movies & series streams from TamilMV / TamilBlasters.", "https://inmax-tmv.onrender.com/manifest.json"},
-    {"MovieBox", "HTTP streams for movies and series.", "https://moviebox-cfa7.onrender.com/manifest.json"},
-    {"Flix Streams", "HTTP streams from multiple web sources.", "https://flixnest.app/flix-streams/manifest.json"},
-    {"KnightCrawler", "Alternative torrent and debrid stream search.", "https://knightcrawler.elfhosted.com/manifest.json"},
-    {"YouTube", "Watch YouTube content directly.", "https://youtube-v2.strem.fun/manifest.json"},
-
-    // --- Utility Addons ---
-    {"OpenSubtitles v3", "Subtitles in 50+ languages.", "https://opensubtitles-v3.strem.io/manifest.json"}
-};
+#include "ui/theme.h"
+#include "ui/icons_asset.h"
 
 namespace ss {
 
@@ -113,7 +58,8 @@ static bool isFourKOrHigher(const Stream& s) {
 
 App::App()
     : m_addonClient(m_http)
-    , m_addonManager(m_addonClient)
+    , m_homeClient(m_homeHttp)
+    , m_addonManager(m_addonClient, m_homeClient)
 {}
 
 App::~App() {
@@ -162,6 +108,7 @@ bool App::init() {
 #endif
     if (!m_window) return false;
 
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
     m_renderer = SDL_CreateRenderer(m_window, -1,
         SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!m_renderer) return false;
@@ -179,6 +126,10 @@ bool App::init() {
     m_fontSmall  = TTF_OpenFontRW(fontRW, 0, 16);
     fontRW = SDL_RWFromMem(fontData.address, fontData.size);
     m_fontLarge  = TTF_OpenFontRW(fontRW, 0, 28);
+    fontRW = SDL_RWFromMem(fontData.address, fontData.size);
+    m_fontBold   = TTF_OpenFontRW(fontRW, 0, 20);
+    fontRW = SDL_RWFromMem(fontData.address, fontData.size);
+    m_fontTitle  = TTF_OpenFontRW(fontRW, 0, 40);
 #else
     // On Linux, try common system fonts
     const char* fontPaths[] = {
@@ -200,10 +151,18 @@ bool App::init() {
         m_fontNormal = TTF_OpenFont(selectedPath, 20);
         m_fontSmall  = TTF_OpenFont(selectedPath, 16);
         m_fontLarge  = TTF_OpenFont(selectedPath, 28);
+        m_fontBold   = TTF_OpenFont(selectedPath, 20);
+        m_fontTitle  = TTF_OpenFont(selectedPath, 40);
     }
 #endif
 
-    if (!m_fontNormal || !m_fontSmall || !m_fontLarge) return false;
+    if (!m_fontNormal || !m_fontSmall || !m_fontLarge || !m_fontBold || !m_fontTitle) return false;
+    TTF_SetFontStyle(m_fontBold, TTF_STYLE_BOLD);
+    TTF_SetFontStyle(m_fontTitle, TTF_STYLE_BOLD);
+
+    if (SDL_RWops* rw = SDL_RWFromConstMem(kIconsPngData, (int)kIconsPngSize)) {
+        m_iconTexture = IMG_LoadTexture_RW(m_renderer, rw, 1);
+    }
 
     // Image cache — 128MB max (lightweight, fits 250+ posters smoothly)
     m_imageCache = new ImageCache(m_renderer, 128);
@@ -254,93 +213,20 @@ bool App::init() {
         };
         bool updatedAddons = false;
 
-        // Automatically uninstall deprecated/removed/offline addons
-        for (const auto& a : m_addonManager.getAddons()) {
-            std::string tUrl = a.transportUrl;
-            std::string aName = a.manifest.name;
-            std::string aId = a.manifest.id;
-            for (char& c : tUrl) c = (char)tolower((unsigned char)c);
-            for (char& c : aName) c = (char)tolower((unsigned char)c);
-            for (char& c : aId) c = (char)tolower((unsigned char)c);
-
-            bool isPengu = (tUrl.find("pengu") != std::string::npos || aName.find("pengu") != std::string::npos || aId.find("pengu") != std::string::npos);
-            bool isKitsu = (tUrl.find("anime-kitsu") != std::string::npos || aName.find("kitsu") != std::string::npos || aId.find("kitsu") != std::string::npos);
-            bool isAio = (tUrl.find("aiostream") != std::string::npos || aName.find("aiostream") != std::string::npos || aId.find("aiostream") != std::string::npos);
-            bool isMediaFusion = (tUrl.find("mediafusion") != std::string::npos || aName.find("mediafusion") != std::string::npos || aId.find("mediafusion") != std::string::npos);
-            bool isNebula = (tUrl.find("nebulastreams") != std::string::npos || aName.find("nebula") != std::string::npos || aId.find("nebulastreams") != std::string::npos);
-            bool isMorpheus = (tUrl.find("morpheus") != std::string::npos || aName.find("morpheus") != std::string::npos || aId.find("morpheus") != std::string::npos);
-            bool isStreamAsia = (tUrl.find("streamasia") != std::string::npos || tUrl.find("dramacool") != std::string::npos || aId.find("streamasia") != std::string::npos);
-            bool isCyberflix = (tUrl.find("cyberflix") != std::string::npos || aId.find("cyberflix") != std::string::npos);
-            bool isComet = (tUrl.find("comet") != std::string::npos || aName.find("comet") != std::string::npos || aId.find("comet") != std::string::npos);
-            bool isSwordWatch = (tUrl.find("sword-watch") != std::string::npos || aName.find("sword watch") != std::string::npos || aId.find("swordwatch") != std::string::npos);
-            bool isNoDebrid = (tUrl.find("nodebrid") != std::string::npos || aName.find("nodebrid") != std::string::npos || aId.find("nodebrid") != std::string::npos);
-            bool isStreamVix = (tUrl.find("streamvix") != std::string::npos || aName.find("streamvix") != std::string::npos || aId.find("streamvix") != std::string::npos);
-            bool isWatchHub = (tUrl.find("watchhub") != std::string::npos || aName.find("watchhub") != std::string::npos || aId.find("watchhub") != std::string::npos);
-            bool isDebridSearch = (tUrl.find("debrid-search") != std::string::npos || aName.find("debrid-search") != std::string::npos || aId.find("debrid-search") != std::string::npos || aName.find("debrid search") != std::string::npos);
-            bool isDeadStreamingCatalogs = (tUrl.find("streaming-catalogs.baby-beamup.club") != std::string::npos || aId.find("streaming_catalogs.baby_beamup") != std::string::npos);
-            bool isMovieBox = (tUrl.find("moviebox") != std::string::npos || aName.find("moviebox") != std::string::npos || aId.find("moviebox") != std::string::npos);
-            bool isNagare = (tUrl.find("nagare") != std::string::npos || aName.find("nagare") != std::string::npos || aId.find("nagare") != std::string::npos);
-            bool isFlixStreams = (tUrl.find("flixnest") != std::string::npos || tUrl.find("flix-streams") != std::string::npos || aName.find("flix-stream") != std::string::npos || aId.find("flix") != std::string::npos);
-            bool isIndTorrents = (tUrl.find("indtorrents") != std::string::npos || aName.find("indtorrent") != std::string::npos || aId.find("indtorrent") != std::string::npos);
-            bool isOldYastream = (tUrl.find("yastream") != std::string::npos && a.transportUrl != newYastreamUrl);
-            bool isOldTmdb = (tUrl.find("tmdb-collections") != std::string::npos && a.transportUrl != workingTmdbUrl);
-            bool isOldYuki = (tUrl.find("yukistreams") != std::string::npos && a.transportUrl != workingYukiUrl);
-
-            if (isPengu || isKitsu || isAio || isMediaFusion || isNebula || isMorpheus || isStreamAsia || isCyberflix ||
-                isComet || isSwordWatch || isNoDebrid || isStreamVix || isWatchHub || isDebridSearch || isDeadStreamingCatalogs ||
-                isMovieBox || isNagare || isFlixStreams || isIndTorrents || isOldYastream || isOldTmdb || isOldYuki) {
-                printf("[App] Removing deprecated/offline/unconfigured addon: %s (%s)\n", a.manifest.name.c_str(), a.transportUrl.c_str());
-                m_addonManager.removeAddon(a.transportUrl);
-                m_addonManager.removeAddon(a.manifest.id);
-                if (isOldYastream) {
-                    m_addonManager.installAddon(newYastreamUrl);
-                }
-                if (isOldTmdb) {
-                    m_addonManager.installAddon(workingTmdbUrl);
-                }
-                if (isOldYuki) {
-                    m_addonManager.installAddon(workingYukiUrl);
-                }
-                updatedAddons = true;
-            }
-        }
-
+        // Offer the default addons on first run only, so the ones the user uninstalls stay uninstalled
+        // and nothing the user installed is ever touched.
         auto currentAddons = m_addonManager.getAddons();
-        for (const auto& a : currentAddons) {
-            if (a.manifest.name.empty() || a.manifest.description.empty() || a.manifest.id.empty()) {
-                InstalledAddon fixed = a;
-                if (fixed.manifest.name.empty()) fixed.manifest.name = AddonManager::getAddonFallbackName(fixed.transportUrl);
-                if (fixed.manifest.description.empty()) fixed.manifest.description = AddonManager::getAddonFallbackDesc(fixed.transportUrl);
-                if (fixed.manifest.id.empty()) fixed.manifest.id = AddonManager::getAddonFallbackId(fixed.transportUrl);
-                m_addonManager.removeAddon(a.transportUrl);
-                m_addonManager.addAddon(fixed);
-                updatedAddons = true;
-            }
-        }
-
-        currentAddons = m_addonManager.getAddons();
-        for (const auto& url : defaultAddons) {
-            bool found = false;
-            for (const auto& a : currentAddons) {
-                if (a.transportUrl == url) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                printf("Registering missing default addon: %s\n", url.c_str());
+        const bool firstRun = !m_addonManager.getV2DefaultsApplied();
+        if (firstRun) {
+            for (const auto& url : defaultAddons) {
                 InstalledAddon a;
                 a.transportUrl = url;
                 // Only Cinemeta and Torrentio are enabled by default
-                bool isCinemeta = (url.find("cinemeta") != std::string::npos);
-                bool isTorrentio = (url.find("torrentio") != std::string::npos);
-                a.enabled = (isCinemeta || isTorrentio);
-                a.manifest.name = AddonManager::getAddonFallbackName(url);
-                a.manifest.description = AddonManager::getAddonFallbackDesc(url);
-                a.manifest.id = AddonManager::getAddonFallbackId(url);
-                m_addonManager.addAddon(a);
-                updatedAddons = true;
+                a.enabled = (url.find("cinemeta") != std::string::npos || url.find("torrentio") != std::string::npos);
+                m_addonManager.addAddon(a); // no-op when already present
             }
+            m_addonManager.setV2DefaultsApplied(true);
+            updatedAddons = true;
         }
 
         bool foundLocal = false;
@@ -364,30 +250,13 @@ bool App::init() {
             updatedAddons = true;
         }
 
-        // Apply v2 policy: Ensure ONLY Cinemeta and Torrentio are enabled by default
-        if (!m_addonManager.getV2DefaultsApplied()) {
-            printf("[App] Applying v2 defaults policy: having ONLY Cinemeta and Torrentio enabled by default...\n");
-            for (const auto& a : m_addonManager.getAddons()) {
-                std::string tUrl = a.transportUrl;
-                std::string aName = a.manifest.name;
-                std::string aId = a.manifest.id;
-                for (char& c : tUrl) c = (char)tolower((unsigned char)c);
-                for (char& c : aName) c = (char)tolower((unsigned char)c);
-                for (char& c : aId) c = (char)tolower((unsigned char)c);
-
-                bool isCinemeta = (tUrl.find("cinemeta") != std::string::npos || aName.find("cinemeta") != std::string::npos || aId.find("cinemeta") != std::string::npos);
-                bool isTorrentio = (tUrl.find("torrentio") != std::string::npos || aName.find("torrentio") != std::string::npos || aId.find("torrentio") != std::string::npos);
-
-                m_addonManager.setAddonEnabled(a.transportUrl, isCinemeta || isTorrentio);
-            }
-            m_addonManager.setV2DefaultsApplied(true);
-            updatedAddons = true;
-        }
-
         if (updatedAddons) {
             m_addonManager.saveConfig(CONFIG_FILE);
         }
     }
+
+    importAddonFile();
+    loadSearchHistory();
 
     // QA Control: check if more than 5 stream addons are enabled on app open
     if (m_addonManager.getEnabledStreamAddonCount() > 5 &&
@@ -410,6 +279,7 @@ bool App::init() {
 
     // 2. Fetch fresh home catalogs in the background (refreshed on app open)
     loadHomeCatalogs(true);
+    refreshManifests();
 
 #ifdef __SWITCH__
     // Init controller
@@ -597,6 +467,7 @@ void App::run() {
             wasTouched = false;
         }
 
+        if (m_screen != Screen::PLAYER) kDown = navigationInput(kDown, kHeld);
         handleInputForPad(kDown, kHeld, kUp);
 #else
         SDL_Event event;
@@ -695,6 +566,7 @@ void App::run() {
                     case SDL_CONTROLLER_BUTTON_Y:           key |= HidNpadButton_Y; break;
                     case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:key |= HidNpadButton_L; break;
                     case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:key |= HidNpadButton_R; break;
+                    case SDL_CONTROLLER_BUTTON_BACK:        key |= HidNpadButton_Minus; break;
                     case SDL_CONTROLLER_BUTTON_START:
                         if (m_screen == Screen::PLAYER) {
                             saveCurrentPlaybackProgress();
@@ -730,13 +602,11 @@ void App::run() {
                     case SDLK_RETURN:
                     case SDLK_SPACE:    key |= HidNpadButton_A; break;
                     case SDLK_ESCAPE:
-                        if (m_screen == Screen::PLAYER || m_screen == Screen::ADDONS || m_screen == Screen::DETAIL || m_screen == Screen::LIBRARY) {
-                            key |= HidNpadButton_B;
-                        } else {
-                            m_running = false;
-                        }
-                        break;
                     case SDLK_BACKSPACE:key |= HidNpadButton_B; break;
+                    case SDLK_F10:      m_running = false; break;
+                    case SDLK_q:        key |= HidNpadButton_ZL; break;
+                    case SDLK_w:        key |= HidNpadButton_ZR; break;
+                    case SDLK_MINUS:    key |= HidNpadButton_Minus; break;
                     case SDLK_s:        key |= HidNpadButton_Y; break;
                     case SDLK_b:
                     case SDLK_x:        key |= HidNpadButton_X; break;
@@ -745,7 +615,8 @@ void App::run() {
                     case SDLK_a:        key |= HidNpadButton_R; break;
                 }
                 if (key != 0) {
-                    if (event.key.repeat == 0) {
+                    const u64 dpad = HidNpadButton_Up | HidNpadButton_Down | HidNpadButton_Left | HidNpadButton_Right;
+                    if (event.key.repeat == 0 || (m_screen != Screen::PLAYER && (key & dpad))) {
                         handleInputForPad(key, key, 0);
                     } else {
                         handleInputForPad(0, key, 0);
@@ -784,586 +655,6 @@ void App::run() {
 
 void App::handleInputForPad(u64 kDown, u64 kHeld, u64 kUp) {
     switch (m_screen) {
-    case Screen::HOME: {
-        if (m_showStreamWarningPopup) {
-            if (kDown & (HidNpadButton_Left | HidNpadButton_Right)) {
-                m_streamWarningIndex = 1 - m_streamWarningIndex;
-            }
-            if (kDown & HidNpadButton_B) {
-                // Cancel
-                m_showStreamWarningPopup = false;
-            }
-            if (kDown & HidNpadButton_X) {
-                // Don't show again
-                m_addonManager.setSuppressStreamAddonWarning(true);
-                m_addonManager.saveConfig(CONFIG_FILE);
-                m_showStreamWarningPopup = false;
-            }
-            if (kDown & HidNpadButton_A) {
-                if (m_streamWarningIndex == 0) {
-                    // Cancel
-                    m_showStreamWarningPopup = false;
-                } else {
-                    // Don't show again
-                    m_addonManager.setSuppressStreamAddonWarning(true);
-                    m_addonManager.saveConfig(CONFIG_FILE);
-                    m_showStreamWarningPopup = false;
-                }
-            }
-            break;
-        }
-
-        bool hasTmdb = m_addonManager.hasTmdbAddon();
-        if (kDown & HidNpadButton_ZL) {
-            if (hasTmdb) {
-                m_homeFilterIndex = (m_homeFilterIndex + 4) % 5;
-            } else {
-                if (m_homeFilterIndex == 0) m_homeFilterIndex = 4;
-                else if (m_homeFilterIndex == 4) m_homeFilterIndex = 3;
-                else m_homeFilterIndex = 0;
-            }
-            m_homeRowIndex = 0;
-            m_homeColIndex = 0;
-            m_homeDisplayDirty = true;
-            break;
-        }
-        if (kDown & HidNpadButton_ZR) {
-            if (hasTmdb) {
-                m_homeFilterIndex = (m_homeFilterIndex + 1) % 5;
-            } else {
-                if (m_homeFilterIndex == 0) m_homeFilterIndex = 3;
-                else if (m_homeFilterIndex == 3) m_homeFilterIndex = 4;
-                else m_homeFilterIndex = 0;
-            }
-            m_homeRowIndex = 0;
-            m_homeColIndex = 0;
-            m_homeDisplayDirty = true;
-            break;
-        }
-
-        const auto& localCatalogs = getHomeDisplayCatalogs();
-
-        if (kDown & HidNpadButton_Down) {
-            m_homeRowIndex++;
-            if (m_homeRowIndex >= (int)localCatalogs.size())
-                m_homeRowIndex = localCatalogs.empty() ? 0 : (int)localCatalogs.size() - 1;
-            m_homeColIndex = 0;
-        }
-        if (kDown & HidNpadButton_Up) {
-            if (m_homeRowIndex > 0) {
-                m_homeRowIndex--;
-            }
-        }
-        if (kDown & HidNpadButton_Right) {
-            m_homeColIndex++;
-            if (m_homeRowIndex < (int)localCatalogs.size()) {
-                int maxCol = (int)localCatalogs[m_homeRowIndex].items.size() - 1;
-                if (m_homeColIndex > maxCol) m_homeColIndex = maxCol;
-            }
-        }
-        if (kDown & HidNpadButton_Left) {
-            m_homeColIndex--;
-            if (m_homeColIndex < 0) m_homeColIndex = 0;
-        }
-        if (kDown & HidNpadButton_A) {
-            // Open detail for selected item
-            if (m_homeRowIndex < (int)localCatalogs.size() &&
-                m_homeColIndex < (int)localCatalogs[m_homeRowIndex].items.size()) {
-                auto& row = localCatalogs[m_homeRowIndex];
-                auto& item = row.items[m_homeColIndex];
-                m_detailMeta = item;
-
-                std::string originUrl = row.transportUrl;
-                std::string originName = row.addonName;
-
-                if (row.addonName == "SwitchStream" || row.catalogName == "Continue Watching") {
-                    if (item.id.rfind("kisskh:", 0) == 0 || item.id.rfind("onetouchtv:", 0) == 0 ||
-                        item.id.rfind("idrama:", 0) == 0 || item.id.rfind("mkvdrama:", 0) == 0 ||
-                        item.id.rfind("kkphim:", 0) == 0 || item.id.rfind("ophim:", 0) == 0) {
-                        originName = "yastream";
-                    }
-                }
-                if (item.id.rfind("zee5:", 0) == 0 || item.id.rfind("sliv:", 0) == 0 || item.id.rfind("mx:", 0) == 0) {
-                    originName = "Indian Live TV";
-                }
-
-                bool isStandardId = (item.id.rfind("tt", 0) == 0 || item.id.rfind("tmdb:", 0) == 0);
-                if (!isStandardId && (m_addonManager.isStreamAndCatalogAddon(originUrl) ||
-                                      m_addonManager.isStreamAndCatalogAddon(originName))) {
-                    m_detailOriginAddonUrl = originUrl;
-                    m_detailOriginAddonName = originName;
-                    m_detailFromStreamAndCatalogAddon = true;
-                    m_detailShowAllAddons = false;
-                } else {
-                    m_detailOriginAddonUrl = "";
-                    m_detailOriginAddonName = "";
-                    m_detailFromStreamAndCatalogAddon = false;
-                    m_detailShowAllAddons = true;
-                }
-
-                loadDetail(item.type, item.id);
-                m_screen = Screen::DETAIL;
-            }
-        }
-        if (kDown & HidNpadButton_Y) {
-            // Open search
-            openSwkbd(m_searchQuery, "Search movies & series");
-            if (!m_searchQuery.empty()) {
-                performSearch(m_searchQuery);
-                m_screen = Screen::SEARCH;
-            }
-        }
-        if (kDown & HidNpadButton_L) m_screen = Screen::LIBRARY;
-        if (kDown & HidNpadButton_R) {
-            m_addonTab = 0;
-            m_addonIndex = 0;
-            m_screen = Screen::ADDONS;
-        }
-        if (kDown & HidNpadButton_X) {
-            updateCacheSizes();
-            m_settingsIndex = 0;
-            m_screen = Screen::SETTINGS;
-        }
-        if (kDown & HidNpadButton_B) {
-            m_running = false;
-        }
-        break;
-    }
-
-    case Screen::SEARCH:
-        if (m_loadingSearch) {
-            if (kDown & HidNpadButton_B) m_screen = Screen::HOME;
-            break;
-        }
-        if (kDown & HidNpadButton_Down) m_searchIndex++;
-        if (kDown & HidNpadButton_Up) m_searchIndex--;
-        if (m_searchIndex < 0) m_searchIndex = 0;
-        if (m_searchIndex >= (int)m_searchResults.size())
-            m_searchIndex = (int)m_searchResults.size() - 1;
-        if (kDown & HidNpadButton_A && !m_searchResults.empty()) {
-            auto& item = m_searchResults[m_searchIndex];
-            m_detailMeta = item;
-
-            std::string originName = item.addonName;
-            bool isStandardId = (item.id.rfind("tt", 0) == 0 || item.id.rfind("tmdb:", 0) == 0);
-            if (!isStandardId && m_addonManager.isStreamAndCatalogAddon(originName)) {
-                m_detailOriginAddonUrl = "";
-                m_detailOriginAddonName = originName;
-                m_detailFromStreamAndCatalogAddon = true;
-                m_detailShowAllAddons = false;
-            } else {
-                m_detailOriginAddonUrl = "";
-                m_detailOriginAddonName = "";
-                m_detailFromStreamAndCatalogAddon = false;
-                m_detailShowAllAddons = true;
-            }
-
-            loadDetail(item.type, item.id);
-            m_screen = Screen::DETAIL;
-        }
-        if (kDown & HidNpadButton_B) m_screen = Screen::HOME;
-        if (kDown & HidNpadButton_Y) {
-            openSwkbd(m_searchQuery, "Search");
-            if (!m_searchQuery.empty()) performSearch(m_searchQuery);
-        }
-        if (kDown & HidNpadButton_X) {
-            m_searchSort = (m_searchSort == SearchSort::YEAR_DESC) ? SearchSort::DEFAULT : SearchSort::YEAR_DESC;
-            {
-                std::lock_guard<std::mutex> lock(m_searchMutex);
-                sortSearchResults();
-            }
-            m_searchIndex = 0;
-        }
-        break;
-
-    case Screen::DETAIL:
-        {
-            if (m_loadingDetail) {
-                if (kDown & HidNpadButton_B) {
-                    m_screen = Screen::HOME;
-                    m_loadingDetail = false;
-                }
-                break;
-            }
-
-            std::vector<Video> currentSeasonEps;
-            std::vector<Stream> localStreams;
-            int numSeasons = 0;
-            std::string selectedEpId;
-            DetailFocus currentFocus = DetailFocus::STREAMS;
-            {
-                std::lock_guard<std::mutex> lock(m_streamsMutex);
-                if (!m_detailEpisodes.empty() && !m_detailSeasons.empty()) {
-                    numSeasons = (int)m_detailSeasons.size();
-                    int targetSeason = m_detailSeasons[m_detailSeasonFilter];
-                    for (const auto& ep : m_detailEpisodes) {
-                        if (ep.season == targetSeason) {
-                            currentSeasonEps.push_back(ep);
-                        }
-                    }
-                }
-                localStreams = m_detailStreams;
-                currentFocus = m_detailFocus;
-            }
-
-            if (!currentSeasonEps.empty()) {
-                // TV Series
-                if (currentFocus == DetailFocus::EPISODES) {
-                    // Season switching
-                    if ((kDown & HidNpadButton_R) && numSeasons > 1) {
-                        {
-                            std::lock_guard<std::mutex> lock(m_streamsMutex);
-                            m_detailSeasonFilter = (m_detailSeasonFilter + 1) % numSeasons;
-                            m_detailEpisodeIndex = 0;
-                            int targetSeason = m_detailSeasons[m_detailSeasonFilter];
-                            for (const auto& ep : m_detailEpisodes) {
-                                if (ep.season == targetSeason) {
-                                    selectedEpId = ep.id;
-                                    break;
-                                }
-                            }
-                        }
-                        if (!selectedEpId.empty()) {
-                            loadEpisodeStreams(selectedEpId);
-                        }
-                    } else if ((kDown & HidNpadButton_L) && numSeasons > 1) {
-                        {
-                            std::lock_guard<std::mutex> lock(m_streamsMutex);
-                            m_detailSeasonFilter = (m_detailSeasonFilter - 1 + numSeasons) % numSeasons;
-                            m_detailEpisodeIndex = 0;
-                            int targetSeason = m_detailSeasons[m_detailSeasonFilter];
-                            for (const auto& ep : m_detailEpisodes) {
-                                if (ep.season == targetSeason) {
-                                    selectedEpId = ep.id;
-                                    break;
-                                }
-                            }
-                        }
-                        if (!selectedEpId.empty()) {
-                            loadEpisodeStreams(selectedEpId);
-                        }
-                    } else if (kDown & HidNpadButton_Down) {
-                        std::lock_guard<std::mutex> lock(m_streamsMutex);
-                        m_detailEpisodeIndex++;
-                        if (m_detailEpisodeIndex >= (int)currentSeasonEps.size())
-                            m_detailEpisodeIndex = (int)currentSeasonEps.size() - 1;
-                    } else if (kDown & HidNpadButton_Up) {
-                        std::lock_guard<std::mutex> lock(m_streamsMutex);
-                        m_detailEpisodeIndex--;
-                        if (m_detailEpisodeIndex < 0) m_detailEpisodeIndex = 0;
-                    } else if ((kDown & HidNpadButton_Right) || (kDown & HidNpadButton_A)) {
-                        std::string targetEpId;
-                        {
-                            std::lock_guard<std::mutex> lock(m_streamsMutex);
-                            if (m_detailEpisodeIndex >= 0 && m_detailEpisodeIndex < (int)currentSeasonEps.size()) {
-                                targetEpId = currentSeasonEps[m_detailEpisodeIndex].id;
-                            }
-                            m_detailFocus = DetailFocus::STREAMS;
-                        }
-                        if (!targetEpId.empty() && targetEpId != m_currentPlayingEpisodeId) {
-                            loadEpisodeStreams(targetEpId);
-                        }
-                    } else if (kDown & HidNpadButton_B) {
-                        m_screen = Screen::HOME;
-                    }
-                } else {
-                    // STREAMS focus
-                    if (kDown & HidNpadButton_Down) {
-                        std::lock_guard<std::mutex> lock(m_streamsMutex);
-                        m_detailStreamIndex++;
-                        if (m_detailStreamIndex >= (int)m_detailStreams.size())
-                            m_detailStreamIndex = m_detailStreams.empty() ? 0 : (int)m_detailStreams.size() - 1;
-                    } else if (kDown & HidNpadButton_Up) {
-                        std::lock_guard<std::mutex> lock(m_streamsMutex);
-                        m_detailStreamIndex--;
-                        if (m_detailStreamIndex < 0) m_detailStreamIndex = 0;
-                    } else if (kDown & HidNpadButton_A) {
-                        Stream toPlay;
-                        bool hasStream = false;
-                        {
-                            std::lock_guard<std::mutex> lock(m_streamsMutex);
-                            if (m_detailStreamIndex >= 0 && m_detailStreamIndex < (int)m_detailStreams.size()) {
-                                toPlay = m_detailStreams[m_detailStreamIndex];
-                                hasStream = true;
-                            }
-                        }
-                        if (hasStream) {
-                            playStream(toPlay);
-                        }
-                    } else if ((kDown & HidNpadButton_Left) || (kDown & HidNpadButton_B)) {
-                        std::lock_guard<std::mutex> lock(m_streamsMutex);
-                        m_detailFocus = DetailFocus::EPISODES;
-                    }
-                }
-            } else {
-                // Movies
-                if (kDown & HidNpadButton_Down) {
-                    std::lock_guard<std::mutex> lock(m_streamsMutex);
-                    m_detailStreamIndex++;
-                    if (m_detailStreamIndex >= (int)m_detailStreams.size())
-                        m_detailStreamIndex = m_detailStreams.empty() ? 0 : (int)m_detailStreams.size() - 1;
-                } else if (kDown & HidNpadButton_Up) {
-                    std::lock_guard<std::mutex> lock(m_streamsMutex);
-                    m_detailStreamIndex--;
-                    if (m_detailStreamIndex < 0) m_detailStreamIndex = 0;
-                } else if (kDown & HidNpadButton_A) {
-                    Stream toPlay;
-                    bool hasStream = false;
-                    {
-                        std::lock_guard<std::mutex> lock(m_streamsMutex);
-                        if (m_detailStreamIndex >= 0 && m_detailStreamIndex < (int)m_detailStreams.size()) {
-                            toPlay = m_detailStreams[m_detailStreamIndex];
-                            hasStream = true;
-                        }
-                    }
-                    if (hasStream) {
-                        playStream(toPlay);
-                    }
-                } else if (kDown & HidNpadButton_B) {
-                    m_screen = Screen::HOME;
-                }
-            }
-
-            if (kDown & HidNpadButton_Y) {
-                if (m_detailFromStreamAndCatalogAddon) {
-                    m_detailShowAllAddons = !m_detailShowAllAddons;
-                    if (m_detailShowAllAddons) {
-                        loadAdditionalStreams();
-                    } else {
-                        filterStreamsToOriginAddon();
-                    }
-                }
-            }
-
-            if (kDown & HidNpadButton_X) {
-                m_library.toggleBookmark(m_detailMeta.id, m_detailMeta.type,
-                                          m_detailMeta.name, m_detailMeta.poster);
-                m_library.save(LIB_FILE);
-            }
-        }
-        break;
-
-    case Screen::LIBRARY: {
-        auto items = m_library.getRecentlyWatched(20);
-        if (kDown & HidNpadButton_Down) m_libraryIndex++;
-        if (kDown & HidNpadButton_Up) m_libraryIndex--;
-        if (m_libraryIndex < 0) m_libraryIndex = 0;
-        if (!items.empty() && m_libraryIndex >= (int)items.size()) m_libraryIndex = (int)items.size() - 1;
-        if (kDown & HidNpadButton_A && !items.empty() && m_libraryIndex < (int)items.size()) {
-            m_detailOriginAddonUrl = "";
-            m_detailOriginAddonName = "";
-            m_detailFromStreamAndCatalogAddon = false;
-            m_detailShowAllAddons = true;
-            m_detailMeta = MetaItem();
-            m_detailMeta.id = items[m_libraryIndex].id;
-            m_detailMeta.type = items[m_libraryIndex].type;
-            m_detailMeta.name = items[m_libraryIndex].name;
-            m_detailMeta.poster = items[m_libraryIndex].poster;
-            loadDetail(items[m_libraryIndex].type, items[m_libraryIndex].id);
-            m_screen = Screen::DETAIL;
-        }
-        if (kDown & HidNpadButton_B) m_screen = Screen::HOME;
-        break;
-    }
-
-    case Screen::ADDONS: {
-        if (m_loading) break; // Ignore inputs while action is processing
-
-        auto addons = m_addonManager.getAddons();
-        int installedCount = (int)addons.size();
-        int discoverCount = (int)DISCOVER_ADDONS.size();
-
-        // Shoulder buttons switch tabs
-        if (kDown & HidNpadButton_L) {
-            m_addonTab = 0;
-        }
-        if (kDown & HidNpadButton_R) {
-            m_addonTab = 1;
-        }
-
-        if (m_addonTab == 0) {
-            // ─── Installed Tab (3 columns x 2 rows) ───
-            if (installedCount > 0) {
-                if (kDown & HidNpadButton_Right) {
-                    if (m_addonIndex % 3 < 2 && m_addonIndex + 1 < installedCount) {
-                        m_addonIndex++;
-                    } else if (m_addonIndex % 3 == 2) {
-                        m_addonTab = 1;
-                        m_addonDiscoverIndex = 0;
-                    }
-                }
-                if (kDown & HidNpadButton_Left) {
-                    if (m_addonIndex % 3 > 0) {
-                        m_addonIndex--;
-                    }
-                }
-                if (kDown & HidNpadButton_Down) {
-                    if (m_addonIndex + 3 < installedCount) {
-                        m_addonIndex += 3;
-                    } else if (m_addonIndex < installedCount - 1) {
-                        m_addonIndex = installedCount - 1;
-                    }
-                }
-                if (kDown & HidNpadButton_Up) {
-                    if (m_addonIndex >= 3) {
-                        m_addonIndex -= 3;
-                    }
-                }
-
-                if (kDown & HidNpadButton_A) {
-                    if (m_addonIndex >= 0 && m_addonIndex < installedCount) {
-                        std::string addonId = addons[m_addonIndex].manifest.id;
-                        bool newState = !addons[m_addonIndex].enabled;
-                        m_loading = true;
-                        m_addonActionText = newState ? "Enabling addon & updating catalogs..." : "Disabling addon...";
-                        if (m_installThread.joinable()) {
-                            m_installThread.join();
-                        }
-                        m_installThread = std::thread([this, addonId]() {
-                            m_addonManager.toggleAddon(addonId);
-                            m_addonManager.saveConfig(CONFIG_FILE);
-                            loadHomeCatalogs(true);
-                            m_loading = false;
-                            m_addonActionText = "";
-                        });
-                    }
-                }
-
-                if (kDown & HidNpadButton_X) {
-                    if (m_addonIndex >= 0 && m_addonIndex < installedCount) {
-                        std::string addonId = addons[m_addonIndex].manifest.id;
-                        std::string addonUrl = addons[m_addonIndex].transportUrl;
-                        if (addonId != "local-media" && addonId != "local" && addonUrl != "local://media") {
-                            m_loading = true;
-                            m_addonActionText = "Removing addon & updating catalogs...";
-                            if (m_installThread.joinable()) {
-                                m_installThread.join();
-                            }
-                            m_installThread = std::thread([this, addonId, addonUrl]() {
-                                m_addonManager.removeAddon(addonId);
-                                m_addonManager.removeAddon(addonUrl);
-                                m_addonManager.saveConfig(CONFIG_FILE);
-                                if (m_addonIndex > 0) m_addonIndex--;
-                                loadHomeCatalogs(true);
-                                m_loading = false;
-                                m_addonActionText = "";
-                            });
-                        }
-                    }
-                }
-            }
-        } else {
-            // ─── Discover Tab (3 columns x 2 rows) ───
-            if (discoverCount > 0) {
-                if (kDown & HidNpadButton_Right) {
-                    if (m_addonDiscoverIndex % 3 < 2 && m_addonDiscoverIndex + 1 < discoverCount) {
-                        m_addonDiscoverIndex++;
-                    }
-                }
-                if (kDown & HidNpadButton_Left) {
-                    if (m_addonDiscoverIndex % 3 > 0) {
-                        m_addonDiscoverIndex--;
-                    } else if (m_addonDiscoverIndex % 3 == 0) {
-                        m_addonTab = 0;
-                        m_addonIndex = 0;
-                    }
-                }
-                if (kDown & HidNpadButton_Down) {
-                    if (m_addonDiscoverIndex + 3 < discoverCount) {
-                        m_addonDiscoverIndex += 3;
-                    } else if (m_addonDiscoverIndex < discoverCount - 1) {
-                        m_addonDiscoverIndex = discoverCount - 1;
-                    }
-                }
-                if (kDown & HidNpadButton_Up) {
-                    if (m_addonDiscoverIndex >= 3) {
-                        m_addonDiscoverIndex -= 3;
-                    }
-                }
-
-                if (kDown & HidNpadButton_A) {
-                    if (m_addonDiscoverIndex >= 0 && m_addonDiscoverIndex < discoverCount) {
-                        std::string url = DISCOVER_ADDONS[m_addonDiscoverIndex].url;
-                        bool alreadyInstalled = false;
-                        for (const auto& a : addons) {
-                            if (a.transportUrl == url) {
-                                alreadyInstalled = true;
-                                break;
-                            }
-                        }
-                        if (!alreadyInstalled) {
-                            m_loading = true;
-                            m_addonActionText = "Installing " + DISCOVER_ADDONS[m_addonDiscoverIndex].name + "...";
-                            if (m_installThread.joinable()) {
-                                m_installThread.join();
-                            }
-                            m_installThread = std::thread([this, url]() {
-                                m_addonManager.installAddon(url);
-                                m_addonManager.saveConfig(CONFIG_FILE);
-                                loadHomeCatalogs(true);
-                                m_loading = false;
-                                m_addonActionText = "";
-                            });
-                        }
-                    }
-                }
-
-                if (kDown & HidNpadButton_X) {
-                    if (m_addonDiscoverIndex >= 0 && m_addonDiscoverIndex < discoverCount) {
-                        std::string url = DISCOVER_ADDONS[m_addonDiscoverIndex].url;
-                        std::string targetId;
-                        for (const auto& a : addons) {
-                            if (a.transportUrl == url) {
-                                targetId = a.manifest.id;
-                                break;
-                            }
-                        }
-                        if (!targetId.empty()) {
-                            m_loading = true;
-                            m_addonActionText = "Removing addon & updating catalogs...";
-                            if (m_installThread.joinable()) {
-                                m_installThread.join();
-                            }
-                            m_installThread = std::thread([this, targetId, url]() {
-                                m_addonManager.removeAddon(targetId);
-                                m_addonManager.removeAddon(url);
-                                m_addonManager.saveConfig(CONFIG_FILE);
-                                loadHomeCatalogs(true);
-                                m_loading = false;
-                                m_addonActionText = "";
-                            });
-                        }
-                    }
-                }
-            }
-        }
-
-        if (kDown & HidNpadButton_Y) {
-            std::string url;
-            openSwkbd(url, "Enter addon manifest URL");
-            if (!url.empty()) {
-                m_loading = true;
-                m_addonActionText = "Installing custom addon...";
-                if (m_installThread.joinable()) {
-                    m_installThread.join();
-                }
-                m_installThread = std::thread([this, url]() {
-                    m_addonManager.installAddon(url);
-                    m_addonManager.saveConfig(CONFIG_FILE);
-                    loadHomeCatalogs(true);
-                    m_loading = false;
-                    m_addonActionText = "";
-                });
-            }
-        }
-
-        if (kDown & HidNpadButton_B) {
-            m_screen = Screen::HOME;
-            refreshHome();
-        }
-        break;
-    }
-
     case Screen::PLAYER: {
         uint32_t now = SDL_GetTicks();
 
@@ -1632,136 +923,8 @@ void App::handleInputForPad(u64 kDown, u64 kHeld, u64 kUp) {
         break;
     }
 
-    case Screen::SETTINGS: {
-        if (m_showClearCacheModal) {
-            // Modal dialog input navigation
-            if (kDown & (HidNpadButton_Up | HidNpadButton_Left)) {
-                m_clearCacheItemIndex = (m_clearCacheItemIndex > 0) ? m_clearCacheItemIndex - 1 : 3;
-            }
-            if (kDown & (HidNpadButton_Down | HidNpadButton_Right)) {
-                m_clearCacheItemIndex = (m_clearCacheItemIndex < 3) ? m_clearCacheItemIndex + 1 : 0;
-            }
-            if (kDown & HidNpadButton_A) {
-                if (m_clearCacheItemIndex == 0) m_clearPosters = !m_clearPosters;
-                else if (m_clearCacheItemIndex == 1) m_clearLogs = !m_clearLogs;
-                else if (m_clearCacheItemIndex == 2) m_clearHomeCache = !m_clearHomeCache;
-                else if (m_clearCacheItemIndex == 3) m_clearHistory = !m_clearHistory;
-            }
-            if (kDown & HidNpadButton_X) {
-                // Execute cleanup of checked items
-                if (m_clearPosters) {
-                    cleanCatalogImageCache();
-                }
-                if (m_clearLogs) {
-                    FILE* f = fopen(LOG_FILE, "w");
-                    if (f) {
-                        fputs("[App] Log truncated by user request.\n", f);
-                        fclose(f);
-                    }
-                }
-                if (m_clearHomeCache) {
-                    std::remove(HOME_CACHE);
-                    {
-                        std::lock_guard<std::mutex> lock(m_homeMutex);
-                        m_homeCatalogs.clear();
-                    }
-                    loadHomeCatalogs(true);
-                }
-                if (m_clearHistory) {
-                    std::remove(LIB_FILE);
-                    m_library = Library();
-                }
-                updateCacheSizes();
-                m_showClearCacheModal = false;
-            }
-            if (kDown & HidNpadButton_B) {
-                m_showClearCacheModal = false;
-            }
-            break;
-        }
-
-        // Build list of active setting IDs to map m_settingsIndex
-        std::vector<int> settingIds = {0, 1, 2, 3, 4}; // Torrents, Host, HwDec, SubLang, ResMon
-        if (m_addonManager.getShowResourceMonitor()) {
-            settingIds.push_back(5); // RAM
-            settingIds.push_back(6); // Cache
-            settingIds.push_back(7); // CPU
-            settingIds.push_back(8); // Data
-        }
-        settingIds.push_back(9);  // Clean Cache & Reset
-        settingIds.push_back(10); // Back to Home
-
-        int totalSettings = (int)settingIds.size();
-        if (m_settingsIndex >= totalSettings) m_settingsIndex = totalSettings - 1;
-
-        if (kDown & HidNpadButton_Down) {
-            m_settingsIndex++;
-            if (m_settingsIndex >= totalSettings) m_settingsIndex = totalSettings - 1;
-        }
-        if (kDown & HidNpadButton_Up) {
-            m_settingsIndex--;
-            if (m_settingsIndex < 0) m_settingsIndex = 0;
-        }
-        if (kDown & HidNpadButton_B) {
-            m_screen = Screen::HOME;
-            break;
-        }
-        if (kDown & HidNpadButton_A) {
-            int currentId = settingIds[m_settingsIndex];
-            if (currentId == 0) {
-                m_addonManager.setEnableTorrents(!m_addonManager.getEnableTorrents());
-                m_addonManager.saveConfig(CONFIG_FILE);
-            } else if (currentId == 1) {
-                std::string host = m_addonManager.getTorrServerHost();
-                openSwkbd(host, "Enter TorrServer URL (e.g. http://192.168.1.100:8090)");
-                if (!host.empty()) {
-                    m_addonManager.setTorrServerHost(host);
-                    m_addonManager.saveConfig(CONFIG_FILE);
-                }
-            } else if (currentId == 2) {
-                bool enabled = !m_addonManager.getHwDecode();
-                m_addonManager.setHwDecode(enabled);
-                m_addonManager.saveConfig(CONFIG_FILE);
-                m_player.setHwDec(enabled);
-            } else if (currentId == 3) {
-                std::string lang = m_addonManager.getSubtitleLang();
-                openSwkbd(lang, "Enter Subtitle Language Code (e.g. en, es, fr)");
-                if (!lang.empty()) {
-                    m_addonManager.setSubtitleLang(lang);
-                    m_addonManager.saveConfig(CONFIG_FILE);
-                }
-            } else if (currentId == 4) {
-                // Toggle Resource Monitor Master
-                bool cur = m_addonManager.getShowResourceMonitor();
-                m_addonManager.setShowResourceMonitor(!cur);
-                m_addonManager.saveConfig(CONFIG_FILE);
-            } else if (currentId == 5) {
-                m_addonManager.setShowRamUsage(!m_addonManager.getShowRamUsage());
-                m_addonManager.saveConfig(CONFIG_FILE);
-            } else if (currentId == 6) {
-                m_addonManager.setShowCacheUsage(!m_addonManager.getShowCacheUsage());
-                m_addonManager.saveConfig(CONFIG_FILE);
-            } else if (currentId == 7) {
-                m_addonManager.setShowCpuUsage(!m_addonManager.getShowCpuUsage());
-                m_addonManager.saveConfig(CONFIG_FILE);
-            } else if (currentId == 8) {
-                m_addonManager.setShowDataUsage(!m_addonManager.getShowDataUsage());
-                m_addonManager.saveConfig(CONFIG_FILE);
-            } else if (currentId == 9) {
-                // Open Clean Storage & Cache Modal
-                updateCacheSizes();
-                m_showClearCacheModal = true;
-                m_clearCacheItemIndex = 0;
-            } else if (currentId == 10) {
-                m_screen = Screen::HOME;
-            }
-        }
-        if (kDown & HidNpadButton_B) m_screen = Screen::HOME;
-        break;
-    }
-
     default:
-        if (kDown & HidNpadButton_B) m_screen = Screen::HOME;
+        if (kDown) handleUiInput(kDown);
         break;
     }
 }
@@ -1770,817 +933,6 @@ void App::handleTouch(int x, int y) {
     if (x < 0 || x >= SCREEN_W || y < 0 || y >= SCREEN_H) return;
 
     switch (m_screen) {
-    case Screen::HOME: {
-        if (m_showStreamWarningPopup) {
-            int dw = 680, dh = 270;
-            int dx = (SCREEN_W - dw) / 2;
-            int dy = (SCREEN_H - dh) / 2;
-            int btnW = 240, btnH = 46;
-            int btnY = dy + 180;
-            int btn1X = dx + 65;
-            int btn2X = dx + dw - 65 - btnW;
-
-            if (x >= btn1X && x <= btn1X + btnW && y >= btnY && y <= btnY + btnH) {
-                // Cancel button clicked
-                m_showStreamWarningPopup = false;
-                return;
-            }
-            if (x >= btn2X && x <= btn2X + btnW && y >= btnY && y <= btnY + btnH) {
-                // Don't show again clicked
-                m_addonManager.setSuppressStreamAddonWarning(true);
-                m_addonManager.saveConfig(CONFIG_FILE);
-                m_showStreamWarningPopup = false;
-                return;
-            }
-            // Tap outside dialog box dismisses
-            if (x < dx || x > dx + dw || y < dy || y > dy + dh) {
-                m_showStreamWarningPopup = false;
-                return;
-            }
-            return;
-        }
-
-        // ─── Header Navigation Click ───
-        int navX = 220;
-        if (y >= 10 && y <= 58) {
-            if (x >= navX + 4 && x < navX + 88) {
-                // Home tab - clean up and reload
-                refreshHome();
-                return;
-            }
-            if (x >= navX + 88 && x < navX + 202) {
-                // Search tab
-                std::string query;
-                openSwkbd(query, "Search movies & series");
-                if (!query.empty()) {
-                    m_searchQuery = query;
-                    performSearch(m_searchQuery);
-                    m_screen = Screen::SEARCH;
-                }
-                return;
-            }
-            if (x >= navX + 202 && x < navX + 316) {
-                m_screen = Screen::LIBRARY;
-                return;
-            }
-            if (x >= navX + 316 && x < navX + 430) {
-                m_addonTab = 0;
-                m_addonIndex = 0;
-                m_screen = Screen::ADDONS;
-                return;
-            }
-            if (x >= navX + 430 && x < navX + 570) {
-                m_settingsIndex = 0;
-                m_screen = Screen::SETTINGS;
-                return;
-            }
-            if (x >= SCREEN_W - 140 && x <= SCREEN_W - 20) {
-                m_running = false;
-                return;
-            }
-        }
-
-        // ─── Filter Pills Bar Click ───
-        bool hasTmdb = m_addonManager.hasTmdbAddon();
-        if (y >= 64 && y <= 104) {
-            if (hasTmdb) {
-                if (x >= 40 && x <= 118) {
-                    m_homeFilterIndex = 0; // All
-                    m_homeRowIndex = 0; m_homeColIndex = 0;
-                    m_homeDisplayDirty = true;
-                    return;
-                } else if (x >= 122 && x <= 228) {
-                    m_homeFilterIndex = 1; // Movies
-                    m_homeRowIndex = 0; m_homeColIndex = 0;
-                    m_homeDisplayDirty = true;
-                    return;
-                } else if (x >= 232 && x <= 356) {
-                    m_homeFilterIndex = 2; // TV Shows
-                    m_homeRowIndex = 0; m_homeColIndex = 0;
-                    m_homeDisplayDirty = true;
-                    return;
-                } else if (x >= 360 && x <= 470) {
-                    m_homeFilterIndex = 3; // Live TV
-                    m_homeRowIndex = 0; m_homeColIndex = 0;
-                    m_homeDisplayDirty = true;
-                    return;
-                } else if (x >= 474 && x <= 594) {
-                    m_homeFilterIndex = 4; // Add-ons
-                    m_homeRowIndex = 0; m_homeColIndex = 0;
-                    m_homeDisplayDirty = true;
-                    return;
-                }
-            } else {
-                if (x >= 40 && x <= 118) {
-                    m_homeFilterIndex = 0; // All
-                    m_homeRowIndex = 0; m_homeColIndex = 0;
-                    m_homeDisplayDirty = true;
-                    return;
-                } else if (x >= 122 && x <= 230) {
-                    m_homeFilterIndex = 3; // Live TV
-                    m_homeRowIndex = 0; m_homeColIndex = 0;
-                    m_homeDisplayDirty = true;
-                    return;
-                } else if (x >= 234 && x <= 354) {
-                    m_homeFilterIndex = 4; // Add-ons
-                    m_homeRowIndex = 0; m_homeColIndex = 0;
-                    m_homeDisplayDirty = true;
-                    return;
-                }
-            }
-        }
-
-        // ─── Catalog Posters Grid ───
-        const auto& localCatalogs = getHomeDisplayCatalogs();
-        if (localCatalogs.empty()) return;
-
-        int startY = 122;
-        int firstRow = m_homeRowIndex > 0 ? m_homeRowIndex - 1 : 0;
-
-        auto getRowHeight = [&localCatalogs](int r) -> int {
-            if (r < 0 || r >= (int)localCatalogs.size()) return 280;
-            bool isCW = (localCatalogs[r].addonName == "SwitchStream" || localCatalogs[r].catalogName == "Continue Watching");
-            bool isLocal = (localCatalogs[r].addonName == "Local" || localCatalogs[r].catalogName == "Local Videos");
-            return (isCW || isLocal) ? 175 : 280;
-        };
-
-        int curY = startY;
-        for (int r = firstRow; r < (int)localCatalogs.size(); r++) {
-            if (curY + 36 > SCREEN_H - 40) break;
-            auto& row = localCatalogs[r];
-            int thisRowH = getRowHeight(r);
-            bool isCW = (row.addonName == "SwitchStream" || row.catalogName == "Continue Watching");
-            bool isLocal = (row.addonName == "Local" || row.catalogName == "Local Videos");
-            int cardW = (isCW || isLocal) ? 208 : POSTER_W;
-            int cardH = (isCW || isLocal) ? 118 : POSTER_H;
-            int cardGap = (isCW || isLocal) ? 16 : POSTER_GAP;
-            int maxVisibleCols = (SCREEN_W - 80) / (cardW + cardGap);
-
-            int startCol = 0;
-            if (r == m_homeRowIndex && m_homeColIndex >= maxVisibleCols)
-                startCol = m_homeColIndex - maxVisibleCols + 1;
-
-            int cardY = curY + 34;
-            for (int c = startCol; c < (int)row.items.size() && c < startCol + maxVisibleCols; c++) {
-                int cardX = 40 + (c - startCol) * (cardW + cardGap);
-                if (x >= cardX && x < cardX + cardW && y >= cardY && y < cardY + cardH) {
-                    auto& item = row.items[c];
-                    m_homeRowIndex = r;
-                    m_homeColIndex = c;
-                    m_detailMeta = item;
-
-                    std::string originUrl = row.transportUrl;
-                    std::string originName = row.addonName;
-
-                    if (row.addonName == "SwitchStream" || row.catalogName == "Continue Watching") {
-                        if (item.id.rfind("kisskh:", 0) == 0 || item.id.rfind("onetouchtv:", 0) == 0 ||
-                            item.id.rfind("idrama:", 0) == 0 || item.id.rfind("mkvdrama:", 0) == 0 ||
-                            item.id.rfind("kkphim:", 0) == 0 || item.id.rfind("ophim:", 0) == 0) {
-                            originName = "yastream";
-                        }
-                    }
-                    if (item.id.rfind("zee5:", 0) == 0 || item.id.rfind("sliv:", 0) == 0 || item.id.rfind("mx:", 0) == 0) {
-                        originName = "Indian Live TV";
-                    }
-
-                    bool isStandardId = (item.id.rfind("tt", 0) == 0 || item.id.rfind("tmdb:", 0) == 0);
-                    if (!isStandardId && (m_addonManager.isStreamAndCatalogAddon(originUrl) ||
-                                          m_addonManager.isStreamAndCatalogAddon(originName))) {
-                        m_detailOriginAddonUrl = originUrl;
-                        m_detailOriginAddonName = originName;
-                        m_detailFromStreamAndCatalogAddon = true;
-                        m_detailShowAllAddons = false;
-                    } else {
-                        m_detailOriginAddonUrl = "";
-                        m_detailOriginAddonName = "";
-                        m_detailFromStreamAndCatalogAddon = false;
-                        m_detailShowAllAddons = true;
-                    }
-
-                    loadDetail(item.type, item.id);
-                    m_screen = Screen::DETAIL;
-                    return;
-                }
-            }
-            curY += thisRowH;
-        }
-        break;
-    }
-
-    case Screen::SEARCH: {
-        if (m_loadingSearch) {
-            if (x >= 170 && x <= 250 && y >= 50 && y <= 75) {
-                m_screen = Screen::HOME;
-            }
-            return;
-        }
-
-        // Header buttons
-        if (y >= 50 && y <= 75) {
-            if (x >= 40 && x <= 160) {
-                std::string query;
-                openSwkbd(query, "Search movies & series");
-                if (!query.empty()) {
-                    m_searchQuery = query;
-                    performSearch(m_searchQuery);
-                    m_screen = Screen::SEARCH;
-                }
-                return;
-            }
-            if (x >= 170 && x <= 250) {
-                m_screen = Screen::HOME;
-                return;
-            }
-            if (x >= 1040 && x <= 1240) {
-                m_searchSort = (m_searchSort == SearchSort::YEAR_DESC) ? SearchSort::DEFAULT : SearchSort::YEAR_DESC;
-                {
-                    std::lock_guard<std::mutex> lock(m_searchMutex);
-                    sortSearchResults();
-                }
-                m_searchIndex = 0;
-                return;
-            }
-        }
-
-        // List items
-        std::vector<MetaItem> localResults;
-        {
-            std::lock_guard<std::mutex> lock(m_searchMutex);
-            localResults = m_searchResults;
-        }
-        if (localResults.empty()) return;
-
-        int maxVisible = (SCREEN_H - 100) / 50;
-        int startIdx = 0;
-        if (m_searchIndex >= maxVisible) startIdx = m_searchIndex - maxVisible + 1;
-
-        int itemY = 90;
-        for (int i = startIdx; i < (int)localResults.size() && i < startIdx + maxVisible; i++) {
-            if (x >= 30 && x <= SCREEN_W - 30 && y >= itemY - 2 && y <= itemY + 44) {
-                m_searchIndex = i;
-                m_detailMeta = localResults[i];
-
-                std::string originName = localResults[i].addonName;
-                bool isStandardId = (localResults[i].id.rfind("tt", 0) == 0 || localResults[i].id.rfind("tmdb:", 0) == 0);
-                if (!isStandardId && m_addonManager.isStreamAndCatalogAddon(originName)) {
-                    m_detailOriginAddonUrl = "";
-                    m_detailOriginAddonName = originName;
-                    m_detailFromStreamAndCatalogAddon = true;
-                    m_detailShowAllAddons = false;
-                } else {
-                    m_detailOriginAddonUrl = "";
-                    m_detailOriginAddonName = "";
-                    m_detailFromStreamAndCatalogAddon = false;
-                    m_detailShowAllAddons = true;
-                }
-
-                loadDetail(localResults[i].type, localResults[i].id);
-                m_screen = Screen::DETAIL;
-                return;
-            }
-            itemY += 50;
-        }
-        break;
-    }
-
-    case Screen::DETAIL: {
-        if (m_loadingDetail) return;
-
-        // Toggle All Sources pill tap
-        if (m_detailFromStreamAndCatalogAddon && x >= 845 + 385 - 180 && x <= 845 + 385 - 10 && y >= 80 + 10 && y <= 80 + 50) {
-            m_detailShowAllAddons = !m_detailShowAllAddons;
-            if (m_detailShowAllAddons) {
-                loadAdditionalStreams();
-            } else {
-                filterStreamsToOriginAddon();
-            }
-            return;
-        }
-
-        // Bottom Bar prompts
-        if (y >= SCREEN_H - 45) {
-            bool hasEpisodes = false;
-            bool inEpisodes = false;
-            {
-                std::lock_guard<std::mutex> lock(m_streamsMutex);
-                hasEpisodes = !m_detailEpisodes.empty();
-                inEpisodes = (m_detailFocus == DetailFocus::EPISODES);
-            }
-            if (x < SCREEN_W / 2 - 40) {
-                if (hasEpisodes && inEpisodes) {
-                    std::lock_guard<std::mutex> lock(m_streamsMutex);
-                    m_detailFocus = DetailFocus::STREAMS;
-                } else {
-                    Stream toPlay;
-                    bool hasStream = false;
-                    {
-                        std::lock_guard<std::mutex> lock(m_streamsMutex);
-                        if (m_detailStreamIndex >= 0 && m_detailStreamIndex < (int)m_detailStreams.size()) {
-                            toPlay = m_detailStreams[m_detailStreamIndex];
-                            hasStream = true;
-                        }
-                    }
-                    if (hasStream) playStream(toPlay);
-                }
-                return;
-            } else if (x >= SCREEN_W / 2 - 40 && x <= SCREEN_W / 2 + 50) {
-                if (hasEpisodes && !inEpisodes) {
-                    std::lock_guard<std::mutex> lock(m_streamsMutex);
-                    m_detailFocus = DetailFocus::EPISODES;
-                } else {
-                    m_screen = Screen::HOME;
-                }
-                return;
-            } else {
-                m_library.toggleBookmark(m_detailMeta.id, m_detailMeta.type,
-                                          m_detailMeta.name, m_detailMeta.poster);
-                m_library.save(LIB_FILE);
-                return;
-            }
-        }
-
-        // Poster tap: Bookmark
-        if (x >= 55 && x <= 325 && y >= 80 && y <= 485) {
-            m_library.toggleBookmark(m_detailMeta.id, m_detailMeta.type,
-                                      m_detailMeta.name, m_detailMeta.poster);
-            m_library.save(LIB_FILE);
-            return;
-        }
-
-        bool isLoading = false;
-        std::vector<Stream> localStreams;
-        int currentSelIndex = 0;
-        int currentEpIndex = 0;
-        std::vector<Video> localEpisodes;
-        std::vector<int> localSeasons;
-        int currentSeasonFilter = 0;
-        {
-            std::lock_guard<std::mutex> lock(m_streamsMutex);
-            isLoading = m_loadingStreams;
-            localStreams = m_detailStreams;
-            currentSelIndex = m_detailStreamIndex;
-            currentEpIndex = m_detailEpisodeIndex;
-            localEpisodes = m_detailEpisodes;
-            localSeasons = m_detailSeasons;
-            currentSeasonFilter = m_detailSeasonFilter;
-        }
-
-        std::vector<Video> currentSeasonEps;
-        if (!localSeasons.empty() && !localEpisodes.empty()) {
-            int targetSeason = localSeasons[currentSeasonFilter];
-            for (const auto& ep : localEpisodes) {
-                if (ep.season == targetSeason) {
-                    currentSeasonEps.push_back(ep);
-                }
-            }
-        } else {
-            currentSeasonEps = localEpisodes;
-        }
-
-        // Season pill tap
-        if (!localSeasons.empty() && x >= 355 && x <= 560 && y >= 280 && y <= 330) {
-            std::string selectedEpId;
-            {
-                std::lock_guard<std::mutex> lock(m_streamsMutex);
-                m_detailSeasonFilter = (m_detailSeasonFilter + 1) % localSeasons.size();
-                m_detailEpisodeIndex = 0;
-                int targetSeason = localSeasons[m_detailSeasonFilter];
-                for (const auto& ep : localEpisodes) {
-                    if (ep.season == targetSeason) {
-                        selectedEpId = ep.id;
-                        break;
-                    }
-                }
-            }
-            if (!selectedEpId.empty()) {
-                loadEpisodeStreams(selectedEpId);
-            }
-            return;
-        }
-
-        // Middle column episode cards tap
-        if (!currentSeasonEps.empty() && x >= 355 && x <= 815 && y >= 325 && y <= 620) {
-            int epListY = 330;
-            int epItemH = 36;
-            int epGap = 6;
-            int maxVisibleEps = (615 - epListY) / (epItemH + epGap);
-            if (maxVisibleEps < 3) maxVisibleEps = 3;
-
-            int startEp = 0;
-            if (currentEpIndex >= maxVisibleEps / 2) {
-                startEp = currentEpIndex - maxVisibleEps / 2;
-            }
-            if (startEp + maxVisibleEps > (int)currentSeasonEps.size()) {
-                startEp = (int)currentSeasonEps.size() - maxVisibleEps;
-            }
-            if (startEp < 0) startEp = 0;
-
-            int clickedIndex = startEp + (y - epListY) / (epItemH + epGap);
-            if (clickedIndex >= 0 && clickedIndex < (int)currentSeasonEps.size()) {
-                std::string epId = currentSeasonEps[clickedIndex].id;
-                {
-                    std::lock_guard<std::mutex> lock(m_streamsMutex);
-                    m_detailEpisodeIndex = clickedIndex;
-                    m_detailFocus = DetailFocus::STREAMS;
-                }
-                if (epId != m_currentPlayingEpisodeId) {
-                    loadEpisodeStreams(epId);
-                }
-                return;
-            }
-        }
-
-        // Right column Streams panel tap
-        if (x >= 845 && x <= 1230 && y >= 140 && y <= 620) {
-            if (localStreams.empty() || isLoading) return;
-
-            int streamStartY = 142;
-            int cardH = 68;
-            int cardGap = 10;
-            int maxVisibleStreams = (540 - 74) / (cardH + cardGap);
-            if (maxVisibleStreams < 3) maxVisibleStreams = 3;
-
-            int startStreamIdx = 0;
-            if (currentSelIndex >= maxVisibleStreams) {
-                startStreamIdx = currentSelIndex - maxVisibleStreams + 1;
-            }
-
-            int clickedStreamIdx = startStreamIdx + (y - streamStartY) / (cardH + cardGap);
-            if (clickedStreamIdx >= 0 && clickedStreamIdx < (int)localStreams.size()) {
-                {
-                    std::lock_guard<std::mutex> lock(m_streamsMutex);
-                    m_detailStreamIndex = clickedStreamIdx;
-                    m_detailFocus = DetailFocus::STREAMS;
-                }
-                playStream(localStreams[clickedStreamIdx]);
-                return;
-            }
-        }
-        break;
-    }
-
-    case Screen::LIBRARY: {
-        if (x >= 40 && x <= 120 && y >= 50 && y <= 75) {
-            m_screen = Screen::HOME;
-            return;
-        }
-
-        auto items = m_library.getRecentlyWatched(20);
-        if (items.empty()) return;
-
-        int itemY = 90;
-        for (int i = 0; i < (int)items.size() && itemY < SCREEN_H - 60; i++) {
-            if (x >= 30 && x <= SCREEN_W - 30 && y >= itemY - 2 && y <= itemY + 44) {
-                m_libraryIndex = i;
-                m_detailOriginAddonUrl = "";
-                m_detailOriginAddonName = "";
-                m_detailFromStreamAndCatalogAddon = false;
-                m_detailShowAllAddons = true;
-                m_detailMeta = MetaItem();
-                m_detailMeta.id = items[i].id;
-                m_detailMeta.type = items[i].type;
-                m_detailMeta.name = items[i].name;
-                m_detailMeta.poster = items[i].poster;
-                loadDetail(items[i].type, items[i].id);
-                m_screen = Screen::DETAIL;
-                return;
-            }
-            itemY += 50;
-        }
-        break;
-    }
-
-    case Screen::ADDONS: {
-        if (m_loading) return;
-
-        // Sub-Tab switching
-        int subTabY = 66;
-        if (y >= subTabY - 10 && y <= subTabY + 35) {
-            if (x >= 480 && x <= 640) {
-                m_addonTab = 0;
-                m_addonIndex = 0;
-                return;
-            }
-            if (x >= 650 && x <= 780) {
-                m_addonTab = 1;
-                m_addonDiscoverIndex = 0;
-                return;
-            }
-        }
-
-        // Top nav bar click
-        int navX = 220, navY = 14;
-        if (y >= navY && y <= navY + 40) {
-            if (x >= navX + 4 && x < navX + 88) {
-                m_screen = Screen::HOME;
-                refreshHome();
-                return;
-            }
-            if (x >= navX + 88 && x < navX + 202) {
-                openSwkbd(m_searchQuery, "Search movies & series");
-                if (!m_searchQuery.empty()) {
-                    performSearch(m_searchQuery);
-                    m_screen = Screen::SEARCH;
-                }
-                return;
-            }
-            if (x >= navX + 202 && x < navX + 316) {
-                m_screen = Screen::LIBRARY;
-                return;
-            }
-            if (x >= navX + 316 && x < navX + 430) {
-                // Already on Addons
-                return;
-            }
-            if (x >= navX + 430 && x < navX + 570) {
-                updateCacheSizes();
-                m_settingsIndex = 0;
-                m_screen = Screen::SETTINGS;
-                return;
-            }
-        }
-        if (x >= SCREEN_W - 130 && x <= SCREEN_W - 40 && y >= 18 && y <= 50) {
-            m_running = false;
-            return;
-        }
-
-        // 3-Column x 2-Row Card Grid
-        auto addons = m_addonManager.getAddons();
-        int totalItems = (m_addonTab == 0) ? (int)addons.size() : (int)DISCOVER_ADDONS.size();
-        int curIndex = (m_addonTab == 0) ? m_addonIndex : m_addonDiscoverIndex;
-        int curRow = (totalItems > 0) ? (curIndex / 3) : 0;
-        int startRow = (curRow >= 2) ? curRow - 1 : 0;
-        int startIdx = startRow * 3;
-        int endIdx = std::min(totalItems, startIdx + 6);
-
-        int cardW = 380, cardH = 240;
-        int startX = 40, startY = 114;
-        int gapX = 30, gapY = 16;
-
-        for (int i = startIdx; i < endIdx; ++i) {
-            int rel = i - startIdx;
-            int r = rel / 3;
-            int c = rel % 3;
-            int cx = startX + c * (cardW + gapX);
-            int cy = startY + r * (cardH + gapY);
-
-            if (x >= cx && x <= cx + cardW && y >= cy && y <= cy + cardH) {
-                if (m_addonTab == 0) m_addonIndex = i;
-                else m_addonDiscoverIndex = i;
-
-                int btnY = cy + cardH - 42;
-                int btnW = cardW - 32;
-                int btnH = 30;
-
-                if (y >= btnY && y <= btnY + btnH) {
-                    if (m_addonTab == 0) {
-                        std::string aId = addons[i].manifest.id;
-                        std::string aUrl = addons[i].transportUrl;
-                        bool isLocalAddon = (aId == "local-media" || aId == "local" || aUrl == "local://media");
-                        if (isLocalAddon) {
-                            std::string addonId = addons[i].manifest.id;
-                            bool newState = !addons[i].enabled;
-                            m_loading = true;
-                            m_addonActionText = newState ? "Enabling addon & updating catalogs..." : "Disabling addon...";
-                            if (m_installThread.joinable()) m_installThread.join();
-                            m_installThread = std::thread([this, addonId]() {
-                                m_addonManager.toggleAddon(addonId);
-                                m_addonManager.saveConfig(CONFIG_FILE);
-                                loadHomeCatalogs(true);
-                                m_loading = false;
-                                m_addonActionText = "";
-                            });
-                            return;
-                        }
-                        // Left half: Toggle
-                        if (x <= cx + 16 + btnW / 2) {
-                            std::string addonId = addons[i].manifest.id;
-                            bool newState = !addons[i].enabled;
-                            m_loading = true;
-                            m_addonActionText = newState ? "Enabling addon & updating catalogs..." : "Disabling addon...";
-                            if (m_installThread.joinable()) m_installThread.join();
-                            m_installThread = std::thread([this, addonId]() {
-                                m_addonManager.toggleAddon(addonId);
-                                m_addonManager.saveConfig(CONFIG_FILE);
-                                loadHomeCatalogs(true);
-                                m_loading = false;
-                                m_addonActionText = "";
-                            });
-                        } else {
-                            // Right half: Uninstall
-                            std::string addonId = addons[i].manifest.id;
-                            std::string addonUrl = addons[i].transportUrl;
-                            m_loading = true;
-                            m_addonActionText = "Removing addon & updating catalogs...";
-                            if (m_installThread.joinable()) m_installThread.join();
-                            m_installThread = std::thread([this, addonId, addonUrl]() {
-                                m_addonManager.removeAddon(addonId);
-                                m_addonManager.removeAddon(addonUrl);
-                                m_addonManager.saveConfig(CONFIG_FILE);
-                                if (m_addonIndex > 0) m_addonIndex--;
-                                loadHomeCatalogs(true);
-                                m_loading = false;
-                                m_addonActionText = "";
-                            });
-                        }
-                    } else {
-                        std::string url = DISCOVER_ADDONS[i].url;
-                        bool alreadyInstalled = false;
-                        std::string targetId;
-                        for (const auto& a : addons) {
-                            if (a.transportUrl == url) {
-                                alreadyInstalled = true;
-                                targetId = a.manifest.id;
-                                break;
-                            }
-                        }
-
-                        if (alreadyInstalled) {
-                            if (x > cx + 16 + btnW / 2) {
-                                // Clicked Uninstall
-                                m_loading = true;
-                                m_addonActionText = "Removing addon & updating catalogs...";
-                                if (m_installThread.joinable()) m_installThread.join();
-                                m_installThread = std::thread([this, targetId, url]() {
-                                    m_addonManager.removeAddon(targetId);
-                                    m_addonManager.removeAddon(url);
-                                    m_addonManager.saveConfig(CONFIG_FILE);
-                                    loadHomeCatalogs(true);
-                                    m_loading = false;
-                                    m_addonActionText = "";
-                                });
-                            }
-                        } else {
-                            // Clicked Install
-                            m_loading = true;
-                            m_addonActionText = "Installing " + DISCOVER_ADDONS[i].name + "...";
-                            if (m_installThread.joinable()) m_installThread.join();
-                            m_installThread = std::thread([this, url]() {
-                                m_addonManager.installAddon(url);
-                                m_addonManager.saveConfig(CONFIG_FILE);
-                                loadHomeCatalogs(true);
-                                m_loading = false;
-                                m_addonActionText = "";
-                            });
-                        }
-                    }
-                }
-                return;
-            }
-        }
-        break;
-    }
-
-    case Screen::SETTINGS: {
-        if (m_showClearCacheModal) {
-            int modalW = 640, modalH = 430;
-            int modalX = (SCREEN_W - modalW) / 2;
-            int modalY = (SCREEN_H - modalH) / 2;
-
-            // Check if tapped on rows
-            int rowY = modalY + 95;
-            for (int i = 0; i < 4; ++i) {
-                if (x >= modalX + 35 && x <= modalX + modalW - 35 && y >= rowY - 4 && y <= rowY + 44) {
-                    m_clearCacheItemIndex = i;
-                    if (i == 0) m_clearPosters = !m_clearPosters;
-                    else if (i == 1) m_clearLogs = !m_clearLogs;
-                    else if (i == 2) m_clearHomeCache = !m_clearHomeCache;
-                    else if (i == 3) m_clearHistory = !m_clearHistory;
-                    return;
-                }
-                rowY += 56;
-            }
-
-            // Clean Selected button
-            int btn1W = 210, btnH = 38;
-            int btn1X = modalX + 50;
-            int btnY = modalY + modalH - 58;
-            if (x >= btn1X && x <= btn1X + btn1W && y >= btnY && y <= btnY + btnH) {
-                if (m_clearPosters) cleanCatalogImageCache();
-                if (m_clearLogs) {
-                    FILE* f = fopen(LOG_FILE, "w");
-                    if (f) { fputs("[App] Log truncated.\n", f); fclose(f); }
-                }
-                if (m_clearHomeCache) {
-                    std::remove(HOME_CACHE);
-                    {
-                        std::lock_guard<std::mutex> lock(m_homeMutex);
-                        m_homeCatalogs.clear();
-                    }
-                    loadHomeCatalogs(true);
-                }
-                if (m_clearHistory) {
-                    std::remove(LIB_FILE);
-                    m_library = Library();
-                }
-                updateCacheSizes();
-                m_showClearCacheModal = false;
-                return;
-            }
-
-            // Cancel button
-            int btn2W = 160;
-            int btn2X = modalX + modalW - 50 - btn2W;
-            if (x >= btn2X && x <= btn2X + btn2W && y >= btnY && y <= btnY + btnH) {
-                m_showClearCacheModal = false;
-                return;
-            }
-
-            // Outside modal dismiss
-            if (x < modalX || x > modalX + modalW || y < modalY || y > modalY + modalH) {
-                m_showClearCacheModal = false;
-                return;
-            }
-            return;
-        }
-
-        if (x >= 40 && x <= 120 && y >= 20 && y <= 75) {
-            m_screen = Screen::HOME;
-            return;
-        }
-
-        std::vector<int> settingIds = {0, 1, 2, 3, 4};
-        if (m_addonManager.getShowResourceMonitor()) {
-            settingIds.push_back(5); // RAM
-            settingIds.push_back(6); // Cache
-            settingIds.push_back(7); // CPU
-            settingIds.push_back(8); // Data
-        }
-        settingIds.push_back(9);  // Clean Cache
-        settingIds.push_back(10); // Back to Home
-
-        int maxVisible = 6;
-        int startIdx = 0;
-        if (m_settingsIndex >= maxVisible) {
-            startIdx = m_settingsIndex - maxVisible + 1;
-        }
-
-        int panelX = 40;
-        int panelY = 88;
-        int panelW = 1200;
-        int itemY = panelY + 12;
-
-        for (int i = startIdx; i < (int)settingIds.size(); ++i) {
-            int id = settingIds[i];
-            bool isSub = (id >= 5 && id <= 8);
-            int cardH = isSub ? 60 : 72;
-            int indentX = isSub ? 45 : 15;
-            int cardW = panelW - indentX - 15;
-
-            if (x >= panelX + indentX && x <= panelX + indentX + cardW && y >= itemY - 4 && y <= itemY - 4 + cardH) {
-                m_settingsIndex = i;
-                if (id == 0) {
-                    m_addonManager.setEnableTorrents(!m_addonManager.getEnableTorrents());
-                    m_addonManager.saveConfig(CONFIG_FILE);
-                } else if (id == 1) {
-                    std::string host = m_addonManager.getTorrServerHost();
-                    openSwkbd(host, "Enter TorrServer URL (e.g. http://192.168.1.100:8090)");
-                    if (!host.empty()) {
-                        m_addonManager.setTorrServerHost(host);
-                        m_addonManager.saveConfig(CONFIG_FILE);
-                    }
-                } else if (id == 2) {
-                    bool enabled = !m_addonManager.getHwDecode();
-                    m_addonManager.setHwDecode(enabled);
-                    m_addonManager.saveConfig(CONFIG_FILE);
-                    m_player.setHwDec(enabled);
-                } else if (id == 3) {
-                    std::string lang = m_addonManager.getSubtitleLang();
-                    openSwkbd(lang, "Enter Subtitle Language Code (e.g. en, es, fr)");
-                    if (!lang.empty()) {
-                        m_addonManager.setSubtitleLang(lang);
-                        m_addonManager.saveConfig(CONFIG_FILE);
-                    }
-                } else if (id == 4) {
-                    bool cur = m_addonManager.getShowResourceMonitor();
-                    m_addonManager.setShowResourceMonitor(!cur);
-                    m_addonManager.saveConfig(CONFIG_FILE);
-                } else if (id == 5) {
-                    m_addonManager.setShowRamUsage(!m_addonManager.getShowRamUsage());
-                    m_addonManager.saveConfig(CONFIG_FILE);
-                } else if (id == 6) {
-                    m_addonManager.setShowCacheUsage(!m_addonManager.getShowCacheUsage());
-                    m_addonManager.saveConfig(CONFIG_FILE);
-                } else if (id == 7) {
-                    m_addonManager.setShowCpuUsage(!m_addonManager.getShowCpuUsage());
-                    m_addonManager.saveConfig(CONFIG_FILE);
-                } else if (id == 8) {
-                    m_addonManager.setShowDataUsage(!m_addonManager.getShowDataUsage());
-                    m_addonManager.saveConfig(CONFIG_FILE);
-                } else if (id == 9) {
-                    updateCacheSizes();
-                    m_showClearCacheModal = true;
-                    m_clearCacheItemIndex = 0;
-                } else if (id == 10) {
-                    m_screen = Screen::HOME;
-                }
-                return;
-            }
-            itemY += cardH + 10;
-        }
-        break;
-    }
-
     case Screen::PLAYER: {
         double pos = m_player.getPosition();
         bool isPlayerErr = m_torrentFailed || m_player.hasError() ||
@@ -2932,6 +1284,7 @@ void App::handleTouch(int x, int y) {
     }
 
     default:
+        activateHit(x, y, false);
         break;
     }
 }
@@ -2950,47 +1303,27 @@ void App::render() {
         }
     }
     for (const auto& img : localQueue) {
-        SDL_Texture* tex = m_imageCache->store(img.url, img.data.data(), img.data.size());
-        if (tex) {
-            if (!img.titleKey.empty()) {
-                m_imageCache->addAlias(img.titleKey, img.url);
-            }
-        } else {
-            std::lock_guard<std::mutex> lock(m_downloadedMutex);
-            if (!img.titleKey.empty()) m_failedPosters.insert(img.titleKey);
+        SDL_Texture* tex = m_imageCache->store(imageKey(img.url, img.maxW), img.data.data(), img.data.size(), img.maxW);
+        std::lock_guard<std::mutex> lock(m_downloadedMutex);
+        m_loadingPosters.erase(img.url);
+        if (!tex) {
             m_failedPosters.insert(img.url);
             std::string cacheFile = getDiskCachePath(img.url);
             if (!cacheFile.empty()) {
                 std::remove(cacheFile.c_str());
-            }
-            if (!img.titleKey.empty()) {
-                std::string titleCache = getDiskCachePath(img.titleKey);
-                if (!titleCache.empty()) std::remove(titleCache.c_str());
             }
         }
     }
 
     if (m_screen == Screen::PLAYER) {
         renderPlayer();
+        trimTextCache();
         return;
     }
 
-    SDL_SetRenderDrawColor(m_renderer, BG_COLOR.r, BG_COLOR.g, BG_COLOR.b, 255);
-    SDL_RenderClear(m_renderer);
-
-    switch (m_screen) {
-    case Screen::HOME:         renderHome(); break;
-    case Screen::SEARCH:       renderSearch(); break;
-    case Screen::DETAIL:       renderDetail(); break;
-    case Screen::LIBRARY:      renderLibrary(); break;
-    case Screen::ADDONS:       renderAddons(); break;
-    case Screen::SETTINGS:     renderSettings(); break;
-    default:                   renderHome(); break;
-    }
-
-    drawNavBar();
-    renderResourceHUD();
+    renderUi();
     SDL_RenderPresent(m_renderer);
+    trimTextCache();
 }
 
 static std::string formatTime(double seconds) {
@@ -3092,9 +1425,9 @@ void App::fetchAddonSubtitles() {
                 std::string targetId = imdbId;
                 if (type == "series") {
                     int s = 1, e = 1;
-                    if (!m_detailEpisodes.empty() && m_detailEpisodeIndex >= 0 && m_detailEpisodeIndex < (int)m_detailEpisodes.size()) {
-                        s = m_detailEpisodes[m_detailEpisodeIndex].season;
-                        e = m_detailEpisodes[m_detailEpisodeIndex].episode;
+                    if (const Video* ep = currentEpisode()) {
+                        s = ep->season;
+                        e = ep->episode;
                         if (s <= 0) s = 1;
                         if (e <= 0) e = 1;
                     }
@@ -3163,52 +1496,6 @@ void App::cancelAddonSubtitle() {
     }
 }
 
-static void drawStar(SDL_Renderer* renderer, int cx, int cy, int radius, SDL_Color color) {
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
-
-    const int numPoints = 10;
-    SDL_Point pts[11];
-    double rInner = radius * 0.42;
-    double angleStep = M_PI / 5.0;
-    double startAngle = -M_PI / 2.0;
-
-    for (int i = 0; i < numPoints; i++) {
-        double r = (i % 2 == 0) ? (double)radius : rInner;
-        double a = startAngle + i * angleStep;
-        pts[i].x = cx + (int)(r * cos(a) + 0.5);
-        pts[i].y = cy + (int)(r * sin(a) + 0.5);
-    }
-    pts[10] = pts[0];
-
-    int minY = cy - radius, maxY = cy + radius;
-    for (int y = minY; y <= maxY; y++) {
-        int nodeX[10];
-        int nodes = 0;
-        for (int i = 0; i < numPoints; i++) {
-            int j = (i + 1) % numPoints;
-            if ((pts[i].y < y && pts[j].y >= y) || (pts[j].y < y && pts[i].y >= y)) {
-                if (pts[j].y != pts[i].y) {
-                    nodeX[nodes++] = pts[i].x + (int)((double)(y - pts[i].y) / (pts[j].y - pts[i].y) * (pts[j].x - pts[i].x));
-                }
-            }
-        }
-        for (int i = 0; i < nodes - 1; i++) {
-            for (int j = i + 1; j < nodes; j++) {
-                if (nodeX[i] > nodeX[j]) {
-                    int tmp = nodeX[i];
-                    nodeX[i] = nodeX[j];
-                    nodeX[j] = tmp;
-                }
-            }
-        }
-        for (int i = 0; i < nodes; i += 2) {
-            if (i + 1 < nodes) {
-                SDL_RenderDrawLine(renderer, nodeX[i], y, nodeX[i + 1], y);
-            }
-        }
-    }
-}
 
 struct StreamCardDisplay {
     std::string line1;
@@ -4175,1085 +2462,10 @@ void App::renderPlayer() {
     }
 }
 
-static std::string formatCatalogTitle(const std::string& addonName, const std::string& catalogName) {
-    if (addonName == "SwitchStream" && catalogName == "Continue Watching") {
-        return "Recently Watched";
-    }
-    if (addonName == "The Movie Database Addon" || addonName == "TMDB" || addonName == "tmdb-addon") {
-        if (catalogName == "Popular") return "Popular Movies";
-        if (catalogName == "Trending") return "Trending Movies & Series";
-        if (catalogName == "Latest Releases") return "Latest Releases";
-        return catalogName;
-    }
-    if (addonName == "TMDB Collections") {
-        if (catalogName == "Popular") return "Popular Collections";
-        if (catalogName == "Top Rated") return "Top Rated Collections";
-        if (catalogName == "New Releases") return "New Release Collections";
-        return "Collections: " + catalogName;
-    }
-    if (addonName == "InMax") {
-        return "InMax: Trending Indian";
-    }
-    if (addonName == "IndiaStreams") {
-        return catalogName;
-    }
-    if (addonName == "yastream") {
-        std::string lowerC = catalogName;
-        for (char& c : lowerC) c = (char)tolower((unsigned char)c);
-        if (lowerC.find("kisskh") != std::string::npos) {
-            if (lowerC.find("korean") != std::string::npos) return "Asian & K-Dramas (KissKH)";
-            if (lowerC.find("chinese") != std::string::npos) return "Asian & C-Dramas (KissKH)";
-            return "Asian & K-Dramas (KissKH)";
-        }
-        if (lowerC.find("onetouchtv") != std::string::npos) return "Asian Dramas (OneTouchTV)";
-        return "Asian & K-Dramas";
-    }
-    if (addonName.find("K-Drama Crush") != std::string::npos || addonName.find("kdrama") != std::string::npos) {
-        return "Trending K-Dramas";
-    }
-    if (addonName == "Cinemeta") {
-        std::string lowerC = catalogName;
-        for (char& c : lowerC) c = (char)tolower((unsigned char)c);
-        if (lowerC.find("movie") != std::string::npos || lowerC.find("top") != std::string::npos) return "Popular Movies";
-        if (lowerC.find("series") != std::string::npos) return "Popular TV Shows";
-        return "Cinemeta — " + catalogName;
-    }
-    if (addonName == "CyberFlix Catalogs") {
-        return "CyberFlix — " + catalogName;
-    }
-
-    // Clean up [addonName] prefix if present in catalogName
-    std::string cleanCat = catalogName;
-    std::string tag = "[" + addonName + "]";
-    size_t tagPos = cleanCat.find(tag);
-    if (tagPos != std::string::npos) {
-        cleanCat.erase(tagPos, tag.size());
-        while (!cleanCat.empty() && (cleanCat[0] == ' ' || cleanCat[0] == '-')) cleanCat.erase(0, 1);
-    }
-    if (cleanCat.empty()) return addonName;
-    return addonName + " — " + cleanCat;
-}
-
-void App::renderHome() {
-    // 1. Top Navigation Bar
-    drawTopNavBar();
-
-    const auto& localCatalogs = getHomeDisplayCatalogs();
-
-    static uint32_t lastLogTime = 0;
-    uint32_t nowTicks = SDL_GetTicks();
-    if (nowTicks - lastLogTime > 8000) {
-        lastLogTime = nowTicks;
-        printf("[Home] Catalogs rendered: %zu rows, ImageCache: %.2f MB\n",
-               localCatalogs.size(),
-               m_imageCache ? (m_imageCache->memoryUsage() / (1024.0 * 1024.0)) : 0.0);
-    }
-
-    bool hasTmdb = m_addonManager.hasTmdbAddon();
-    int filterY = 68;
-    int filterH = 34;
-
-    struct FilterPill {
-        int id;
-        std::string label;
-        int x, w;
-    };
-    std::vector<FilterPill> pills;
-    if (hasTmdb) {
-        pills = {
-            {0, "All", 40, 72},
-            {1, "Movies", 122, 102},
-            {2, "TV Shows", 234, 118},
-            {3, "Live TV", 362, 104},
-            {4, "Add-ons", 476, 114}
-        };
-    } else {
-        pills = {
-            {0, "All", 40, 72},
-            {3, "Live TV", 122, 104},
-            {4, "Add-ons", 236, 114}
-        };
-        if (m_homeFilterIndex != 0 && m_homeFilterIndex != 3 && m_homeFilterIndex != 4) {
-            m_homeFilterIndex = 0;
-        }
-    }
-
-    for (const auto& pill : pills) {
-        bool selected = (pill.id == m_homeFilterIndex);
-        if (selected) {
-            drawFilledRoundRect(pill.x, filterY, pill.w, filterH, 16, {255, 255, 255, 255});
-            drawTextCentered(pill.label, pill.x + pill.w / 2, filterY + 7, {14, 14, 16, 255}, m_fontNormal);
-        } else {
-            drawFilledRoundRect(pill.x, filterY, pill.w, filterH, 16, {20, 20, 24, 220});
-            drawRoundRect(pill.x, filterY, pill.w, filterH, 16, {45, 45, 52, 180});
-            drawTextCentered(pill.label, pill.x + pill.w / 2, filterY + 7, TEXT_SECONDARY, m_fontNormal);
-        }
-    }
-    int lastPillEnd = pills.back().x + pills.back().w;
-    drawText("[ZL/ZR] Filters", lastPillEnd + 20, filterY + 8, TEXT_SECONDARY, m_fontSmall);
-
-    if (m_loadingHome && localCatalogs.empty()) {
-        drawSpinner(SCREEN_W/2, SCREEN_H/2 - 40, 24);
-        drawTextCentered("Loading catalogs...", SCREEN_W/2, SCREEN_H/2 + 25, TEXT_SECONDARY);
-        return;
-    }
-
-    if (localCatalogs.empty()) {
-        drawText("No catalogs loaded. Press [R] to manage addons or [X] for Settings.",
-                 SCREEN_W/2 - 250, SCREEN_H/2, TEXT_SECONDARY);
-        return;
-    }
-
-    int startY = 122;
-    int firstRow = m_homeRowIndex > 0 ? m_homeRowIndex - 1 : 0;
-
-    auto getRowHeight = [&localCatalogs](int r) -> int {
-        if (r < 0 || r >= (int)localCatalogs.size()) return 280;
-        bool isCW = (localCatalogs[r].addonName == "SwitchStream" || localCatalogs[r].catalogName == "Continue Watching");
-        bool isLocal = (localCatalogs[r].addonName == "Local" || localCatalogs[r].catalogName == "Local Videos");
-        return (isCW || isLocal) ? 175 : 280;
-    };
-
-    static const SDL_Color RECENT_TINTS[6] = {
-        {18,  44,  64,  255}, // deep ocean teal
-        {54,  24,  40,  255}, // wine rose
-        {58,  38,  16,  255}, // warm amber bronze
-        {20,  32,  56,  255}, // royal navy
-        {18,  46,  36,  255}, // forest jade
-        {42,  24,  60,  255}  // midnight violet
-    };
-
-    int curY = startY;
-    for (int r = firstRow; r < (int)localCatalogs.size(); r++) {
-        if (curY + 36 > SCREEN_H - 40) break;
-        auto& row = localCatalogs[r];
-        int thisRowH = getRowHeight(r);
-        bool isCW = (row.addonName == "SwitchStream" || row.catalogName == "Continue Watching");
-        bool isLocal = (row.addonName == "Local" || row.catalogName == "Local Videos");
-
-        // Clean, polished catalog title matching mockup
-        std::string title = formatCatalogTitle(row.addonName, row.catalogName);
-        if (r == m_homeRowIndex) {
-            drawText(title, 40, curY, TEXT_PRIMARY, m_fontLarge);
-        } else {
-            drawText(title, 40, curY + 2, TEXT_SECONDARY, m_fontNormal);
-        }
-
-        int x = 40;
-        int cardW = (isCW || isLocal) ? 208 : POSTER_W;
-        int cardH = (isCW || isLocal) ? 118 : POSTER_H;
-        int cardGap = (isCW || isLocal) ? 16 : POSTER_GAP;
-        int cardR = (isCW || isLocal) ? 12 : 8;
-        int maxVisible = (SCREEN_W - 80) / (cardW + cardGap);
-
-        int startCol = 0;
-        if (r == m_homeRowIndex && m_homeColIndex >= maxVisible)
-            startCol = m_homeColIndex - maxVisible + 1;
-
-        int cardY = curY + 34;
-        for (int c = startCol; c < (int)row.items.size() && c < startCol + maxVisible; c++) {
-            int cardX = x + (c - startCol) * (cardW + cardGap);
-            bool selected = (r == m_homeRowIndex && c == m_homeColIndex);
-            const LibraryItem* libItem = m_library.getItem(row.items[c].id);
-
-            if (isCW || isLocal) {
-                // ─── 16:9 Landscape Card (Continue Watching & Local Videos) ───
-                SDL_Color baseColor = isCW ? RECENT_TINTS[c % 6] : SDL_Color{20, 24, 32, 255};
-                drawFilledRoundRect(cardX, cardY, cardW, cardH, cardR, baseColor);
-
-                // Poster image or custom local video thumbnail
-                if (!row.items[c].poster.empty()) {
-                    drawPoster(row.items[c], cardX, cardY, cardW, cardH);
-                    maskRoundedCorners(cardX, cardY, cardW, cardH, cardR, BG_COLOR);
-                } else if (isLocal) {
-                    drawFilledRoundRect(cardX + cardW / 2 - 20, cardY + cardH / 2 - 28, 40, 40, 8, {28, 32, 44, 255});
-                    drawTextCentered("📼", cardX + cardW / 2, cardY + cardH / 2 - 18, ACCENT, m_fontNormal);
-                }
-
-                // Dark gradient overlay for clear typography
-                drawFilledRect(cardX, cardY + cardH - 52, cardW, 52, {0, 0, 0, 225});
-                drawFilledRect(cardX, cardY + cardH - 58, cardW, 6, {0, 0, 0, 110});
-                maskRoundedCorners(cardX, cardY, cardW, cardH, cardR, BG_COLOR);
-
-                // Item Title (measure and truncate to fit cardW - 24)
-                std::string name = row.items[c].name;
-                int maxCwW = cardW - 24;
-                int tw = 0, th = 0;
-                TTF_SizeUTF8(m_fontNormal, name.c_str(), &tw, &th);
-                while (tw > maxCwW && name.size() > 3) {
-                    name.pop_back();
-                    std::string test = name + "..";
-                    TTF_SizeUTF8(m_fontNormal, test.c_str(), &tw, &th);
-                    if (tw <= maxCwW) {
-                        name = test;
-                        break;
-                    }
-                }
-                drawText(name, cardX + 12, cardY + cardH - 46, TEXT_PRIMARY, m_fontNormal);
-
-                // Item Subtitle (e.g. "Local • MKV", "Movie • 41m left", "S1 E6 • 24m left")
-                std::string subText;
-                if (isLocal) {
-                    std::string p = row.items[c].id.substr(6);
-                    size_t d = p.rfind('.');
-                    std::string ext = (d != std::string::npos) ? p.substr(d + 1) : "VIDEO";
-                    for (char& ch : ext) ch = (char)toupper((unsigned char)ch);
-                    subText = "Local • " + ext;
-                } else if (row.items[c].type == "movie") {
-                    subText = "Movie";
-                } else {
-                    std::string vid = (libItem && !libItem->videoId.empty()) ? libItem->videoId : "";
-                    size_t c1 = vid.find(':');
-                    size_t c2 = (c1 != std::string::npos) ? vid.find(':', c1 + 1) : std::string::npos;
-                    if (c1 != std::string::npos && c2 != std::string::npos) {
-                        std::string sNum = vid.substr(c1 + 1, c2 - c1 - 1);
-                        std::string eNum = vid.substr(c2 + 1);
-                        subText = "S" + sNum + " E" + eNum;
-                    } else {
-                        subText = "Series";
-                    }
-                }
-                if (libItem && libItem->progress > 0.01) {
-                    int minsLeft = std::max(5, (int)((1.0 - libItem->progress) * 90));
-                    subText += " • " + std::to_string(minsLeft) + "m left";
-                }
-                drawText(subText, cardX + 12, cardY + cardH - 24, ACCENT, m_fontSmall);
-
-                // Progress Bar at bottom edge
-                if (libItem && libItem->progress > 0.01) {
-                    int barW = cardW - 24;
-                    int fillW = std::clamp((int)(barW * libItem->progress), 4, barW);
-                    int barY = cardY + cardH - 7;
-                    drawFilledRoundRect(cardX + 12, barY, barW, 4, 2, {24, 24, 28, 220});
-                    drawFilledRoundRect(cardX + 12, barY, fillW, 4, 2, ACCENT);
-                }
-
-                // Focus border
-                if (selected) {
-                    drawRoundRect(cardX - 1, cardY - 1, cardW + 2, cardH + 2, cardR + 1, {255, 255, 255, 100});
-                    drawRoundRect(cardX, cardY, cardW, cardH, cardR, ACCENT);
-                } else {
-                    drawRoundRect(cardX, cardY, cardW, cardH, cardR, {34, 34, 40, 160});
-                }
-            } else {
-                // ─── Standard Vertical Poster Card ───
-                drawFilledRoundRect(cardX, cardY, cardW, cardH, cardR, CARD_COLOR);
-                drawPoster(row.items[c], cardX, cardY, cardW, cardH);
-                maskRoundedCorners(cardX, cardY, cardW, cardH, cardR, BG_COLOR);
-
-                // Dark overlay band for readable title
-                drawFilledRect(cardX, cardY + cardH - 34, cardW, 34, {0, 0, 0, 235});
-                drawFilledRect(cardX, cardY + cardH - 38, cardW, 4, {0, 0, 0, 110});
-                maskRoundedCorners(cardX, cardY, cardW, cardH, cardR, BG_COLOR);
-
-                // Left-aligned title with truncation strictly contained inside card
-                std::string name = row.items[c].name;
-                int maxW = cardW - 16;
-                int tw = 0, th = 0;
-                TTF_SizeUTF8(m_fontSmall, name.c_str(), &tw, &th);
-                while (tw > maxW && name.size() > 3) {
-                    name.pop_back();
-                    std::string test = name + "..";
-                    TTF_SizeUTF8(m_fontSmall, test.c_str(), &tw, &th);
-                    if (tw <= maxW) {
-                        name = test;
-                        break;
-                    }
-                }
-                drawText(name, cardX + 8, cardY + cardH - 24, TEXT_PRIMARY, m_fontSmall);
-
-                if (libItem && libItem->progress > 0.01 && libItem->progress < 0.99) {
-                    int barH = 4;
-                    int barY = cardY + cardH - barH;
-                    drawFilledRect(cardX, barY, cardW, barH, {10, 14, 22, 220});
-                    int fillW = std::clamp((int)(cardW * libItem->progress), 2, cardW);
-                    drawFilledRect(cardX, barY, fillW, barH, ACCENT);
-                }
-
-                if (selected) {
-                    drawRoundRect(cardX - 2, cardY - 2, cardW + 4, cardH + 4, cardR + 2, {255, 255, 255, 100});
-                    drawRoundRect(cardX, cardY, cardW, cardH, cardR, ACCENT);
-                } else {
-                    drawRoundRect(cardX, cardY, cardW, cardH, cardR, {38, 38, 44, 180});
-                }
-            }
-        }
-        curY += thisRowH;
-    }
-
-    // ─── QA Control: More than 5 Stream Addons Warning Modal ───
-    if (m_showStreamWarningPopup) {
-        // Dim background overlay
-        drawFilledRect(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 190});
-
-        int dw = 680, dh = 270;
-        int dx = (SCREEN_W - dw) / 2;
-        int dy = (SCREEN_H - dh) / 2;
-
-        // Modal card container
-        drawFilledRoundRect(dx, dy, dw, dh, 16, {18, 18, 22, 252});
-        drawRoundRect(dx, dy, dw, dh, 16, {255, 185, 0, 220}); // amber warning accent
-
-        // Warning title
-        drawTextCentered("⚠️  Performance Advisory", SCREEN_W / 2, dy + 25, {255, 190, 40, 255}, m_fontLarge);
-
-        // Warning message
-        drawTextCentered("More than 5 stream addons are configured which may slow", SCREEN_W / 2, dy + 82, TEXT_PRIMARY, m_fontNormal);
-        drawTextCentered("the overall performance.", SCREEN_W / 2, dy + 112, TEXT_SECONDARY, m_fontNormal);
-
-        // Buttons
-        int btnW = 240, btnH = 46;
-        int btnY = dy + 180;
-        int btn1X = dx + 65;
-        int btn2X = dx + dw - 65 - btnW;
-
-        // Button 1: Cancel
-        bool sel1 = (m_streamWarningIndex == 0);
-        drawFilledRoundRect(btn1X, btnY, btnW, btnH, 8, sel1 ? CARD_HL : CARD_COLOR);
-        drawRoundRect(btn1X, btnY, btnW, btnH, 8, sel1 ? ACCENT : SDL_Color{60, 70, 95, 255});
-        drawTextCentered("Cancel  [B]", btn1X + btnW / 2, btnY + 12, sel1 ? ACCENT : TEXT_PRIMARY, m_fontNormal);
-
-        // Button 2: Don't show again
-        bool sel2 = (m_streamWarningIndex == 1);
-        drawFilledRoundRect(btn2X, btnY, btnW, btnH, 8, sel2 ? CARD_HL : CARD_COLOR);
-        drawRoundRect(btn2X, btnY, btnW, btnH, 8, sel2 ? ACCENT : SDL_Color{60, 70, 95, 255});
-        drawTextCentered("Don't show again  [X]", btn2X + btnW / 2, btnY + 12, sel2 ? ACCENT : TEXT_PRIMARY, m_fontNormal);
-    }
-}
-
-void App::renderSearch() {
-    drawText("Search: " + m_searchQuery, 40, 20, ACCENT, m_fontLarge);
-    drawText("[Y] New search   [B] Back", 40, 55, TEXT_SECONDARY, m_fontSmall);
-
-    std::string sortLabel = (m_searchSort == SearchSort::YEAR_DESC) ? "Sort: Year" : "Sort: Default";
-    drawText("[X] " + sortLabel, SCREEN_W - 220, 55, ACCENT, m_fontSmall);
-
-    if (m_loadingSearch) {
-        drawSpinner(SCREEN_W/2, SCREEN_H/2 - 40, 22);
-        drawTextCentered("Searching addons...", SCREEN_W/2, SCREEN_H/2 + 25, TEXT_SECONDARY);
-        return;
-    }
-
-    std::vector<MetaItem> localResults;
-    {
-        std::lock_guard<std::mutex> lock(m_searchMutex);
-        localResults = m_searchResults;
-    }
-
-    if (localResults.empty()) {
-        drawText("No results found.", SCREEN_W/2 - 80, SCREEN_H/2, TEXT_SECONDARY);
-        return;
-    }
-
-    int y = 90;
-    int maxVisible = (SCREEN_H - 100) / 50;
-    int startIdx = 0;
-    if (m_searchIndex >= maxVisible) startIdx = m_searchIndex - maxVisible + 1;
-
-    for (int i = startIdx; i < (int)localResults.size() && i < startIdx + maxVisible; i++) {
-        bool sel = (i == m_searchIndex);
-        if (sel) drawFilledRect(30, y - 2, SCREEN_W - 60, 46, CARD_HL);
-
-        auto& item = localResults[i];
-        
-        // Disabled mini catalog image for faster search loading
-        // drawPoster(item, 50, y, 28, 42);
-
-        // Shift text to start at x = 50 (removed poster spacing)
-        drawText(item.name, 50, y + 2, sel ? ACCENT : TEXT_PRIMARY, m_fontNormal);
-        std::string subText = item.type + "  " + item.releaseInfo;
-        if (!item.addonName.empty()) subText += "  [" + item.addonName + "]";
-        drawText(subText, 50, y + 24, TEXT_SECONDARY, m_fontSmall);
-        
-        y += 50;
-    }
-}
-
-void App::renderDetail() {
-    if (m_loadingDetail) {
-        drawFilledRect(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 255});
-        drawSpinner(SCREEN_W / 2, SCREEN_H / 2 - 30, 22);
-        drawTextCentered("Loading item details...", SCREEN_W / 2, SCREEN_H / 2 + 25, TEXT_SECONDARY, m_fontNormal);
-        return;
-    }
-
-    // 1. Cinematic Blurred / Dimmed Backdrop
-    SDL_Texture* bgTex = nullptr;
-    if (m_imageCache) {
-        if (!m_detailMeta.background.empty()) {
-            bgTex = m_imageCache->get(m_detailMeta.background);
-        }
-        if (!bgTex && !m_detailMeta.poster.empty()) {
-            bgTex = m_imageCache->get(m_detailMeta.poster);
-        }
-    }
-    if (bgTex) {
-        SDL_Rect fullScreen = {0, 0, SCREEN_W, SCREEN_H};
-        SDL_RenderCopy(m_renderer, bgTex, nullptr, &fullScreen);
-        drawFilledRect(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 235});
-    } else {
-        drawFilledRect(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 255});
-    }
-
-    // 2. Left Column: Large Poster Card (rounded with shadow)
-    int postX = 55;
-    int postY = 80;
-    int postW = 270;
-    int postH = 405;
-    int postR = 14;
-
-    drawFilledRoundRect(postX - 2, postY - 2, postW + 4, postH + 4, postR + 2, {0, 0, 0, 150});
-    drawPoster(m_detailMeta, postX, postY, postW, postH);
-    maskRoundedCorners(postX, postY, postW, postH, postR, {0, 0, 0, 255});
-    drawRoundRect(postX, postY, postW, postH, postR, {45, 50, 65, 140});
-
-    // Extract thread-safe state for middle & right panels
-    bool isLoading = false;
-    std::vector<Stream> localStreams;
-    int currentSelIndex = 0;
-    int currentEpIndex = 0;
-    std::vector<Video> localEpisodes;
-    std::vector<int> localSeasons;
-    int currentSeasonFilter = 0;
-    DetailFocus focus = DetailFocus::STREAMS;
-    {
-        std::lock_guard<std::mutex> lock(m_streamsMutex);
-        isLoading = m_loadingStreams;
-        localStreams = m_detailStreams;
-        currentSelIndex = m_detailStreamIndex;
-        currentEpIndex = m_detailEpisodeIndex;
-        localEpisodes = m_detailEpisodes;
-        localSeasons = m_detailSeasons;
-        currentSeasonFilter = m_detailSeasonFilter;
-        focus = m_detailFocus;
-    }
-
-    std::vector<Video> currentSeasonEps;
-    if (!localSeasons.empty() && !localEpisodes.empty()) {
-        int targetSeason = localSeasons[currentSeasonFilter];
-        for (const auto& ep : localEpisodes) {
-            if (ep.season == targetSeason) {
-                currentSeasonEps.push_back(ep);
-            }
-        }
-    } else {
-        currentSeasonEps = localEpisodes;
-    }
-
-    // 3. Middle Column: Info & Episodes
-    int infoX = 355;
-    int infoW = 460;
-
-    // Title
-    std::string title = m_detailMeta.name;
-    if (title.size() > 34) title = title.substr(0, 31) + "...";
-    drawText(title, infoX, 80, TEXT_PRIMARY, m_fontLarge);
-
-    // Badges Row
-    int badgeX = infoX;
-    int badgeY = 125;
-    auto drawBadge = [this, &badgeX, badgeY](const std::string& text) {
-        if (text.empty()) return;
-        int tw = 0, th = 0;
-        TTF_SizeUTF8(m_fontSmall, text.c_str(), &tw, &th);
-        int pillW = tw + 22;
-        drawFilledRoundRect(badgeX, badgeY, pillW, 26, 8, {26, 26, 30, 200});
-        drawRoundRect(badgeX, badgeY, pillW, 26, 8, {55, 55, 62, 160});
-        drawText(text, badgeX + 11, badgeY + 5, {220, 220, 230, 255}, m_fontSmall);
-        badgeX += pillW + 10;
-    };
-
-    bool isCollection = (m_detailMeta.id.rfind("ctmdb.", 0) == 0 || m_detailMeta.type == "collections");
-    if (!m_detailMeta.releaseInfo.empty()) {
-        drawBadge(m_detailMeta.releaseInfo);
-    }
-    if (!localEpisodes.empty()) {
-        drawBadge(std::to_string(localEpisodes.size()) + (isCollection ? " Movies" : " Episodes"));
-    } else if (!m_detailMeta.runtime.empty()) {
-        drawBadge(m_detailMeta.runtime);
-    }
-    if (!m_detailMeta.genres.empty()) {
-        std::string gStr = m_detailMeta.genres[0];
-        if (m_detailMeta.genres.size() > 1) gStr += ", " + m_detailMeta.genres[1];
-        drawBadge(gStr);
-    } else if (!m_detailMeta.type.empty()) {
-        std::string t = m_detailMeta.type;
-        if (!t.empty()) t[0] = toupper(t[0]);
-        drawBadge(t);
-    }
-
-    // Rating (Star + IMDB)
-    int ratingY = 162;
-    if (!m_detailMeta.imdbRating.empty()) {
-        drawStar(m_renderer, infoX + 8, ratingY + 9, 8, {255, 204, 0, 255});
-        drawText(m_detailMeta.imdbRating + " IMDB", infoX + 22, ratingY, {255, 255, 255, 255}, m_fontSmall);
-    }
-
-    // Synopsis / Description
-    int descY = 194;
-    std::string desc = m_detailMeta.description;
-    int maxDescChars = localEpisodes.empty() ? 460 : 210;
-    if ((int)desc.size() > maxDescChars) {
-        desc = desc.substr(0, maxDescChars - 3) + "...";
-    }
-    int descH = drawTextWrapped(desc, infoX, descY, infoW, {175, 185, 205, 255}, m_fontSmall);
-    if (descH <= 0) descH = 15;
-
-    // Series Seasons & Episode List
-    if (!localEpisodes.empty()) {
-        int seasonY = descY + descH + 14;
-        if (seasonY < 290) seasonY = 290;
-
-        int curSeason = localSeasons.empty() ? 1 : localSeasons[currentSeasonFilter];
-        std::string seasonStr = isCollection ? "Movies in Collection" : ("Season " + std::to_string(curSeason) + (localSeasons.size() > 1 ? "  ◄ ► (L/R)" : ""));
-
-        int sW = 0, sH = 0;
-        TTF_SizeUTF8(m_fontSmall, seasonStr.c_str(), &sW, &sH);
-        int pillW = sW + 24;
-        drawFilledRoundRect(infoX, seasonY, pillW, 28, 8, {28, 28, 34, 220});
-        drawRoundRect(infoX, seasonY, pillW, 28, 8, {70, 70, 80, 160});
-        drawText(seasonStr, infoX + 12, seasonY + 5, {255, 255, 255, 255}, m_fontSmall);
-
-        // Episode List
-        int epListY = seasonY + 36;
-        int epListH = 615 - epListY;
-        int epItemH = 36;
-        int epGap = 6;
-        int maxVisibleEps = epListH / (epItemH + epGap);
-        if (maxVisibleEps < 3) maxVisibleEps = 3;
-
-        int startEp = 0;
-        if (currentEpIndex >= maxVisibleEps / 2) {
-            startEp = currentEpIndex - maxVisibleEps / 2;
-        }
-        if (startEp + maxVisibleEps > (int)currentSeasonEps.size()) {
-            startEp = (int)currentSeasonEps.size() - maxVisibleEps;
-        }
-        if (startEp < 0) startEp = 0;
-
-        int curEpY = epListY;
-        for (int i = startEp; i < (int)currentSeasonEps.size() && i < startEp + maxVisibleEps; i++) {
-            bool isFocused = (focus == DetailFocus::EPISODES && i == currentEpIndex);
-            bool isCurrentSelected = (i == currentEpIndex);
-
-            SDL_Color bgCol = isFocused ? SDL_Color{36, 36, 44, 240} : (isCurrentSelected ? SDL_Color{28, 28, 34, 200} : SDL_Color{18, 18, 22, 160});
-            SDL_Color borderCol = isFocused ? SDL_Color{255, 255, 255, 255} : (isCurrentSelected ? SDL_Color{120, 120, 130, 120} : SDL_Color{40, 40, 46, 120});
-
-            drawFilledRoundRect(infoX, curEpY, infoW, epItemH, 8, bgCol);
-            drawRoundRect(infoX, curEpY, infoW, epItemH, 8, borderCol);
-            if (isFocused) {
-                drawRoundRect(infoX - 1, curEpY - 1, infoW + 2, epItemH + 2, 8, {255, 255, 255, 100});
-            }
-
-            auto& ep = currentSeasonEps[i];
-            std::string epLabel;
-            if (isCollection) {
-                epLabel = !ep.title.empty() ? ep.title : ("Movie " + std::to_string(ep.episode));
-            } else {
-                epLabel = "Episode " + std::to_string(ep.episode);
-                if (!ep.title.empty()) epLabel += " — " + ep.title;
-            }
-            if (epLabel.size() > 42) epLabel = epLabel.substr(0, 39) + "...";
-
-            SDL_Color txtCol = isFocused ? SDL_Color{255, 255, 255, 255} : (isCurrentSelected ? SDL_Color{255, 255, 255, 255} : SDL_Color{180, 180, 190, 255});
-            drawText(epLabel, infoX + 14, curEpY + 8, txtCol, m_fontSmall);
-
-            curEpY += epItemH + epGap;
-        }
-    }
-
-    // 4. Right Column: Streams Panel (Card)
-    int panelX = 845;
-    int panelY = 80;
-    int panelW = 385;
-    int panelH = 540;
-    int panelR = 16;
-
-    drawFilledRoundRect(panelX, panelY, panelW, panelH, panelR, {10, 10, 14, 240});
-    drawRoundRect(panelX, panelY, panelW, panelH, panelR, {28, 30, 40, 160});
-
-    drawText("Streams", panelX + 22, panelY + 18, {255, 255, 255, 255}, m_fontLarge);
-
-    if (m_detailFromStreamAndCatalogAddon && !isCollection) {
-        int pillX = panelX + panelW - 175;
-        int pillY = panelY + 14;
-        int pillW = 155;
-        int pillH = 30;
-        bool allOn = m_detailShowAllAddons;
-        SDL_Color bg = allOn ? SDL_Color{255, 255, 255, 220} : SDL_Color{30, 30, 36, 220};
-        SDL_Color border = allOn ? ACCENT : SDL_Color{60, 60, 70, 180};
-        SDL_Color txtCol = allOn ? SDL_Color{14, 14, 16, 255} : SDL_Color{210, 210, 220, 255};
-        drawFilledRoundRect(pillX, pillY, pillW, pillH, 8, bg);
-        drawRoundRect(pillX, pillY, pillW, pillH, 8, border);
-        std::string label = allOn ? "[Y] All Sources: ON" : "[Y] All Sources: OFF";
-        drawTextCentered(label, pillX + pillW / 2, pillY + 6, txtCol, m_fontSmall);
-    }
-
-    if (isLoading) {
-        drawSpinner(panelX + panelW / 2, panelY + panelH / 2 - 15, 18);
-        drawTextCentered("Loading streams...", panelX + panelW / 2, panelY + panelH / 2 + 20, TEXT_PRIMARY, m_fontSmall);
-    } else if (localStreams.empty()) {
-        drawTextCentered("No streams found.", panelX + panelW / 2, panelY + panelH / 2, TEXT_SECONDARY, m_fontNormal);
-    } else {
-        int streamStartY = panelY + 62;
-        int cardW = panelW - 36;
-        int cardH = 68;
-        int cardGap = 10;
-        int cardR = 12;
-        int maxVisibleStreams = (panelH - 74) / (cardH + cardGap);
-        if (maxVisibleStreams < 3) maxVisibleStreams = 3;
-
-        int startStreamIdx = 0;
-        if (currentSelIndex >= maxVisibleStreams) {
-            startStreamIdx = currentSelIndex - maxVisibleStreams + 1;
-        }
-
-        int curCardY = streamStartY;
-        for (int i = startStreamIdx; i < (int)localStreams.size() && i < startStreamIdx + maxVisibleStreams; i++) {
-            bool isSel = (focus == DetailFocus::STREAMS && i == currentSelIndex);
-            if (localEpisodes.empty()) {
-                isSel = (i == currentSelIndex);
-            }
-
-            int cardX = panelX + 18;
-            StreamCardDisplay card = formatStreamCard(localStreams[i]);
-
-            if (isSel) {
-                drawFilledRoundRect(cardX, curCardY, cardW, cardH, cardR, {32, 32, 38, 245});
-                drawRoundRect(cardX, curCardY, cardW, cardH, cardR, {255, 255, 255, 255});
-                drawRoundRect(cardX - 1, curCardY - 1, cardW + 2, cardH + 2, cardR, {255, 255, 255, 120});
-
-                drawText(card.line1, cardX + 16, curCardY + 11, {255, 255, 255, 255}, m_fontNormal);
-                drawText(card.line2, cardX + 16, curCardY + 38, {200, 200, 210, 255}, m_fontSmall);
-            } else {
-                drawFilledRoundRect(cardX, curCardY, cardW, cardH, cardR, {16, 16, 20, 200});
-                drawRoundRect(cardX, curCardY, cardW, cardH, cardR, {36, 36, 44, 140});
-
-                drawText(card.line1, cardX + 16, curCardY + 11, {225, 225, 235, 255}, m_fontNormal);
-                drawText(card.line2, cardX + 16, curCardY + 38, {140, 145, 155, 255}, m_fontSmall);
-            }
-
-            curCardY += cardH + cardGap;
-        }
-    }
-
-    // 5. Bottom Navigation & Action Prompts Bar
-    int barY = SCREEN_H - 42;
-    drawFilledRoundRect(55, barY - 4, SCREEN_W - 110, 36, 10, {10, 10, 14, 230});
-    drawRoundRect(55, barY - 4, SCREEN_W - 110, 36, 10, {32, 36, 46, 160});
-
-    std::string promptStr = "[A] Play Stream    [B] Back    [X] Bookmark";
-    if (m_detailFromStreamAndCatalogAddon) {
-        promptStr += "    [Y] " + std::string(m_detailShowAllAddons ? "Source Only" : "All Sources");
-    }
-    drawTextCentered(promptStr, SCREEN_W / 2, barY + 3, TEXT_SECONDARY, m_fontSmall);
-}
-
-void App::renderLibrary() {
-    drawTopNavBar();
-
-    auto items = m_library.getRecentlyWatched(20);
-    if (items.empty()) {
-        drawText("Nothing here yet. Start watching!", SCREEN_W/2 - 140, SCREEN_H/2, TEXT_SECONDARY);
-        return;
-    }
-
-    int y = 90;
-    for (int i = 0; i < (int)items.size() && y < SCREEN_H - 60; i++) {
-        bool sel = (i == m_libraryIndex);
-        if (sel) drawFilledRect(30, y - 2, SCREEN_W - 60, 46, CARD_HL);
-
-        drawText(items[i].name, 50, y + 4, sel ? ACCENT : TEXT_PRIMARY, m_fontNormal);
-        int pct = (int)(items[i].progress * 100);
-        drawText(std::to_string(pct) + "% watched", 50, y + 26, TEXT_SECONDARY, m_fontSmall);
-        y += 50;
-    }
-}
-
-void App::renderAddons() {
-    // 1. Top Brand Logo & Navigation
-    drawTopNavBar();
-
-    auto addons = m_addonManager.getAddons();
-    int installedCount = (int)addons.size();
-    int discoverCount = (int)DISCOVER_ADDONS.size();
-
-    // 2. Sub-Tabs: Installed (N) | Discover
-    int tabInstX = 500, tabInstW = 130;
-    int tabDiscX = 660, tabDiscW = 90;
-    int subTabY = 66;
-
-    std::string instTabTitle = "Installed (" + std::to_string(installedCount) + ")";
-    if (m_addonTab == 0) {
-        drawText(instTabTitle, tabInstX, subTabY, ACCENT, m_fontNormal);
-        drawFilledRoundRect(tabInstX - 4, subTabY + 26, tabInstW + 8, 3, 2, ACCENT);
-        drawText("Discover", tabDiscX, subTabY, TEXT_SECONDARY, m_fontNormal);
-    } else {
-        drawText(instTabTitle, tabInstX, subTabY, TEXT_SECONDARY, m_fontNormal);
-        drawText("Discover", tabDiscX, subTabY, ACCENT, m_fontNormal);
-        drawFilledRoundRect(tabDiscX - 4, subTabY + 26, tabDiscW + 8, 3, 2, ACCENT);
-    }
-
-    // 3. 3-Column x 2-Row Card Grid
-    int cardW = 380;
-    int cardH = 240;
-    int startX = 40;
-    int startY = 114;
-    int gapX = 30;
-    int gapY = 16;
-
-    int totalItems = (m_addonTab == 0) ? installedCount : discoverCount;
-    int curIndex = (m_addonTab == 0) ? m_addonIndex : m_addonDiscoverIndex;
-
-    int curRow = (totalItems > 0) ? (curIndex / 3) : 0;
-    int startRow = (curRow >= 2) ? curRow - 1 : 0;
-    int startIdx = startRow * 3;
-    int endIdx = std::min(totalItems, startIdx + 6);
-
-    if (totalItems == 0) {
-        drawTextCentered("No addons found.", SCREEN_W / 2, SCREEN_H / 2, TEXT_SECONDARY, m_fontNormal);
-    } else {
-        if (startRow > 0) {
-            drawTextCentered("▲ More addons above", SCREEN_W / 2, 100, TEXT_SECONDARY, m_fontSmall);
-        }
-
-        for (int i = startIdx; i < endIdx; ++i) {
-            int rel = i - startIdx;
-            int r = rel / 3;
-            int c = rel % 3;
-            int x = startX + c * (cardW + gapX);
-            int y = startY + r * (cardH + gapY);
-            bool sel = (i == curIndex);
-
-            // Card Container
-            drawFilledRoundRect(x, y, cardW, cardH, 14, sel ? CARD_HL : CARD_COLOR);
-            drawRoundRect(x, y, cardW, cardH, 14, sel ? ACCENT : SDL_Color{255, 255, 255, 22});
-            if (sel) {
-                drawRoundRect(x - 1, y - 1, cardW + 2, cardH + 2, 15, {255, 255, 255, 90});
-            }
-
-            std::string name, desc, ver, catLabel, badgeTag;
-            bool isActive = false;
-            bool isInstalled = false;
-
-            if (m_addonTab == 0) {
-                const auto& a = addons[i];
-                name = a.manifest.name.empty() ? AddonManager::getAddonFallbackName(a.transportUrl) : a.manifest.name;
-                desc = a.manifest.description.empty() ? AddonManager::getAddonFallbackDesc(a.transportUrl) : a.manifest.description;
-                ver = a.manifest.version.empty() ? "1.0.0" : a.manifest.version;
-                catLabel = AddonManager::getAddonCategoryBadge(a);
-                isActive = a.enabled;
-                isInstalled = true;
-            } else {
-                const auto& d = DISCOVER_ADDONS[i];
-                name = d.name;
-                desc = d.description.empty() ? AddonManager::getAddonFallbackDesc(d.url) : d.description;
-                ver = "1.0.0";
-                std::string lowUrl = d.url;
-                if (lowUrl.find("opensubtitles") != std::string::npos) catLabel = "Subtitles Provider";
-                else if (lowUrl.find("torrent") != std::string::npos) catLabel = "Torrent Scraper";
-                else if (lowUrl.find("stream") != std::string::npos) catLabel = "HTTP Streams";
-                else catLabel = "Catalog Provider";
-
-                for (const auto& a : addons) {
-                    if (a.transportUrl == d.url) {
-                        isInstalled = true;
-                        isActive = a.enabled;
-                        break;
-                    }
-                }
-            }
-
-            // Avatar Icon (Custom vector icon or cached logo image)
-            int avX = x + 16, avY = y + 16, avSize = 54;
-            std::string logoUrl = "";
-            if (m_addonTab == 0) {
-                logoUrl = addons[i].manifest.logo;
-            }
-            SDL_Texture* logoTex = nullptr;
-            if (m_imageCache && !logoUrl.empty()) {
-                logoTex = m_imageCache->get(logoUrl);
-                if (!logoTex) {
-                    std::lock_guard<std::mutex> lock(m_downloadQueueMutex);
-                    bool found = false;
-                    for (const auto& job : m_downloadQueue) {
-                        if (job.url == logoUrl) { found = true; break; }
-                    }
-                    if (!found) {
-                        m_downloadQueue.push_back({logoUrl, ""});
-                        m_downloadQueueCV.notify_one();
-                    }
-                }
-            }
-            drawAddonIcon(avX, avY, avSize, name, catLabel, logoTex);
-
-            // Title & Category
-            int textX = x + 80;
-            std::string displayName = name;
-            if (displayName.size() > 18) displayName = displayName.substr(0, 16) + "..";
-            drawText(displayName, textX, y + 14, TEXT_PRIMARY, m_fontNormal);
-            drawText(catLabel, textX, y + 36, TEXT_SECONDARY, m_fontSmall);
-            drawText("v" + ver, textX, y + 54, {130, 138, 155, 255}, m_fontSmall);
-
-            // Status Pill (top-right of card)
-            int pillW = 68, pillH = 22;
-            int pillX = x + cardW - 16 - pillW;
-            int pillY = y + 16;
-            bool isLocalAddon = (m_addonTab == 0 && (addons[i].manifest.id == "local-media" || addons[i].transportUrl == "local://media" || addons[i].manifest.id == "local"));
-
-            if (m_addonTab == 0) {
-                if (isLocalAddon) {
-                    if (isActive) {
-                        drawFilledRoundRect(pillX, pillY, pillW, pillH, 11, {20, 65, 38, 220});
-                        drawRoundRect(pillX, pillY, pillW, pillH, 11, {45, 190, 85, 200});
-                        drawTextCentered("Active", pillX + pillW / 2, pillY + 3, {70, 240, 130, 255}, m_fontSmall);
-                    } else {
-                        drawFilledRoundRect(pillX, pillY, pillW, pillH, 11, {36, 38, 48, 220});
-                        drawRoundRect(pillX, pillY, pillW, pillH, 11, {100, 105, 120, 160});
-                        drawTextCentered("Disabled", pillX + pillW / 2, pillY + 3, {150, 155, 170, 255}, m_fontSmall);
-                    }
-                } else if (isActive) {
-                    drawFilledRoundRect(pillX, pillY, pillW, pillH, 11, {20, 65, 38, 220});
-                    drawRoundRect(pillX, pillY, pillW, pillH, 11, {45, 190, 85, 200});
-                    drawTextCentered("Active", pillX + pillW / 2, pillY + 3, {70, 240, 130, 255}, m_fontSmall);
-                } else {
-                    drawFilledRoundRect(pillX, pillY, pillW, pillH, 11, {36, 38, 48, 220});
-                    drawRoundRect(pillX, pillY, pillW, pillH, 11, {100, 105, 120, 160});
-                    drawTextCentered("Disabled", pillX + pillW / 2, pillY + 3, {150, 155, 170, 255}, m_fontSmall);
-                }
-            } else {
-                if (isInstalled) {
-                    drawFilledRoundRect(pillX, pillY, pillW, pillH, 11, {26, 26, 32, 220});
-                    drawRoundRect(pillX, pillY, pillW, pillH, 11, {60, 60, 70, 200});
-                    drawTextCentered("Installed", pillX + pillW / 2, pillY + 3, ACCENT, m_fontSmall);
-                } else {
-                    drawFilledRoundRect(pillX, pillY, pillW, pillH, 11, {22, 22, 26, 220});
-                    drawRoundRect(pillX, pillY, pillW, pillH, 11, {50, 50, 60, 180});
-                    drawTextCentered("Available", pillX + pillW / 2, pillY + 3, {200, 200, 210, 255}, m_fontSmall);
-                }
-            }
-
-            // Description — clean newlines, truncate cleanly to 135 chars, and wrap within card bounds (max 3-4 lines)
-            std::string cardDesc = desc;
-            for (char& ch : cardDesc) {
-                if (ch == '\r' || ch == '\n' || ch == '\t') ch = ' ';
-            }
-            if (cardDesc.size() > 140) {
-                size_t cut = cardDesc.rfind(' ', 135);
-                if (cut != std::string::npos && cut > 80) {
-                    cardDesc = cardDesc.substr(0, cut) + "...";
-                } else {
-                    cardDesc = cardDesc.substr(0, 135) + "...";
-                }
-            }
-            drawTextWrapped(cardDesc, x + 16, y + 78, cardW - 32, {175, 182, 195, 255}, m_fontSmall, 105);
-
-            // Bottom Action Pill
-            int btnY = y + cardH - 42;
-            int btnW = cardW - 32;
-            int btnH = 30;
-            drawFilledRoundRect(x + 16, btnY, btnW, btnH, 8, {22, 22, 26, 240});
-            drawRoundRect(x + 16, btnY, btnW, btnH, 8, {45, 45, 52, 200});
-
-            if (m_addonTab == 0) {
-                if (isLocalAddon) {
-                    std::string toggleTxt = isActive ? "[A] Disable" : "[A] Enable";
-                    drawTextCentered(toggleTxt, x + 16 + btnW / 2, btnY + 7, sel ? ACCENT : TEXT_PRIMARY, m_fontSmall);
-                } else {
-                    // Divider in center
-                    drawFilledRect(x + 16 + btnW / 2, btnY + 5, 1, btnH - 10, {45, 45, 52, 200});
-                    std::string toggleTxt = isActive ? "[A] Disable" : "[A] Enable";
-                    drawTextCentered(toggleTxt, x + 16 + btnW / 4, btnY + 7, sel ? ACCENT : TEXT_PRIMARY, m_fontSmall);
-                    drawTextCentered("[X] Uninstall", x + 16 + 3 * btnW / 4, btnY + 7, {255, 110, 110, 255}, m_fontSmall);
-                }
-            } else {
-                if (isInstalled) {
-                    drawFilledRect(x + 16 + btnW / 2, btnY + 5, 1, btnH - 10, {45, 45, 52, 200});
-                    drawTextCentered("Installed", x + 16 + btnW / 4, btnY + 7, {70, 240, 130, 255}, m_fontSmall);
-                    drawTextCentered("[X] Uninstall", x + 16 + 3 * btnW / 4, btnY + 7, {255, 110, 110, 255}, m_fontSmall);
-                } else {
-                    drawTextCentered("[A] Install Addon", x + 16 + btnW / 2, btnY + 7, sel ? ACCENT : TEXT_PRIMARY, m_fontSmall);
-                }
-            }
-        }
-
-        if (endIdx < totalItems) {
-            drawTextCentered("▼ More addons below", SCREEN_W / 2, 630, TEXT_SECONDARY, m_fontSmall);
-        }
-    }
-
-    // 4. Loading Modal Overlay when toggling/installing
-    if (m_loading) {
-        drawFilledRect(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 160});
-        int modalW = 460, modalH = 140;
-        int modalX = (SCREEN_W - modalW) / 2;
-        int modalY = (SCREEN_H - modalH) / 2;
-        drawFilledRoundRect(modalX, modalY, modalW, modalH, 16, {18, 18, 22, 250});
-        drawRoundRect(modalX, modalY, modalW, modalH, 16, ACCENT);
-
-        drawSpinner(modalX + modalW / 2, modalY + 45, 20);
-        std::string actText = m_addonActionText.empty() ? "Updating addons & reloading catalogs..." : m_addonActionText;
-        drawTextCentered(actText, modalX + modalW / 2, modalY + 90, TEXT_PRIMARY, m_fontNormal);
-    }
-}
-
-void App::renderSettings() {
-    drawTopNavBar();
-    drawText("[Up/Down] Navigate   [A] Change/Toggle   [B] Back to Home", 40, 62, TEXT_SECONDARY, m_fontSmall);
-
-    int panelX = 40;
-    int panelY = 88;
-    int panelW = 1200;
-    int panelH = 562;
-
-    // Base glassmorphic panel
-    drawFilledRect(panelX, panelY, panelW, panelH, {0, 0, 0, 160});
-    drawRect(panelX, panelY, panelW, panelH, {255, 255, 255, 25});
-
-    struct SettingOption {
-        int id;
-        std::string title;
-        std::string description;
-        std::string value;
-        bool isSubItem;
-    };
-
-    std::vector<SettingOption> options = {
-        {0, "Enable Torrent Streams", "Native on-device BitTorrent streaming using RAM circular buffer.", m_addonManager.getEnableTorrents() ? "ON (Enabled)" : "OFF (Disabled)", false},
-        {1, "TorrServer Host URL", "Endpoint for streaming torrent-based media files.", m_addonManager.getTorrServerHost(), false},
-        {2, "Hardware Decoding", "Uses GPU-accelerated video decoding context (recommended).", m_addonManager.getHwDecode() ? "ON (Enabled)" : "OFF (Disabled)", false},
-        {3, "Preferred Subtitle Language", "Default language code for media subtitle streams.", m_addonManager.getSubtitleLang(), false},
-        {4, "Show Memory Consumption", "Displays live RAM, cache, CPU, and data consumption HUD throughout app.", m_addonManager.getShowResourceMonitor() ? "ON (Enabled)" : "OFF (Disabled)", false}
-    };
-
-    if (m_addonManager.getShowResourceMonitor()) {
-        options.push_back({5, "Show RAM Usage", "Toggle physical memory consumption in HUD.", m_addonManager.getShowRamUsage() ? "ON" : "OFF", true});
-        options.push_back({6, "Show Cache Usage", "Toggle image, log, and catalog cache size in HUD.", m_addonManager.getShowCacheUsage() ? "ON" : "OFF", true});
-        options.push_back({7, "Show CPU Usage", "Toggle processor usage indicator in HUD.", m_addonManager.getShowCpuUsage() ? "ON" : "OFF", true});
-        options.push_back({8, "Show Data Usage", "Toggle cumulative network data transfer in HUD.", m_addonManager.getShowDataUsage() ? "ON" : "OFF", true});
-    }
-
-    options.push_back({9, "Clean Storage & Cache", m_cachedCacheSizeStr, "Press [A] to Manage", false});
-    options.push_back({10, "Back to Home", "Return to main screen.", "", false});
-
-    int maxVisible = 6;
-    int startIdx = 0;
-    if (m_settingsIndex >= maxVisible) {
-        startIdx = m_settingsIndex - maxVisible + 1;
-    }
-
-    int itemY = panelY + 12;
-    for (int i = startIdx; i < (int)options.size() && (itemY + 68) <= (panelY + panelH - 10); ++i) {
-        bool sel = (i == m_settingsIndex);
-        int cardH = options[i].isSubItem ? 60 : 72;
-        int indentX = options[i].isSubItem ? 45 : 15;
-        int cardW = panelW - indentX - 15;
-
-        if (sel) {
-            drawFilledRect(panelX + indentX, itemY - 4, cardW, cardH, CARD_HL);
-            drawRect(panelX + indentX, itemY - 4, cardW, cardH, ACCENT);
-        } else {
-            drawFilledRect(panelX + indentX, itemY - 4, cardW, cardH, CARD_COLOR);
-            drawRect(panelX + indentX, itemY - 4, cardW, cardH, {255, 255, 255, 15});
-        }
-
-        drawText(options[i].title, panelX + indentX + 20, itemY + (options[i].isSubItem ? 6 : 8), sel ? ACCENT : TEXT_PRIMARY, m_fontNormal);
-        drawText(options[i].description, panelX + indentX + 20, itemY + (options[i].isSubItem ? 32 : 40), TEXT_SECONDARY, m_fontSmall);
-
-        if (!options[i].value.empty()) {
-            SDL_Color valColor = sel ? SDL_Color{255, 255, 255, 255} : SDL_Color{190, 190, 200, 255};
-            drawText(options[i].value, panelX + panelW - 320, itemY + (options[i].isSubItem ? 16 : 22), valColor, m_fontNormal);
-        }
-
-        itemY += cardH + 10;
-    }
-
-    // ─── Interactive Clear Cache Modal ───
-    if (m_showClearCacheModal) {
-        drawFilledRect(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 190});
-
-        int modalW = 640, modalH = 430;
-        int modalX = (SCREEN_W - modalW) / 2;
-        int modalY = (SCREEN_H - modalH) / 2;
-
-        drawFilledRoundRect(modalX, modalY, modalW, modalH, 16, {18, 18, 22, 252});
-        drawRoundRect(modalX, modalY, modalW, modalH, 16, ACCENT);
-
-        drawText("Clean Storage & Cache", modalX + 35, modalY + 25, ACCENT, m_fontLarge);
-        drawText("Select what data you want to delete:", modalX + 35, modalY + 60, TEXT_SECONDARY, m_fontSmall);
-
-        auto formatBytes = [](uint64_t bytes) -> std::string {
-            char buf[64];
-            if (bytes >= 1024 * 1024) {
-                snprintf(buf, sizeof(buf), "%.1f MB", (double)bytes / (1024.0 * 1024.0));
-            } else if (bytes >= 1024) {
-                snprintf(buf, sizeof(buf), "%.1f KB", (double)bytes / 1024.0);
-            } else {
-                snprintf(buf, sizeof(buf), "%llu B", (unsigned long long)bytes);
-            }
-            return std::string(buf);
-        };
-
-        struct ClearItem {
-            std::string label;
-            bool checked;
-            uint64_t bytes;
-        };
-
-        std::vector<ClearItem> clearItems = {
-            {"Poster Images Cache", m_clearPosters, m_cachedImgBytes},
-            {"Application Debug Logs", m_clearLogs, m_cachedLogBytes},
-            {"Home Catalogs Cache", m_clearHomeCache, m_cachedHomeBytes},
-            {"Watch History & Continue Watching", m_clearHistory, m_cachedHistoryBytes}
-        };
-
-        int rowY = modalY + 95;
-        for (int i = 0; i < (int)clearItems.size(); ++i) {
-            bool isFocused = (m_clearCacheItemIndex == i);
-            int rowW = modalW - 70;
-            int rowH = 48;
-
-            if (isFocused) {
-                drawFilledRoundRect(modalX + 35, rowY - 4, rowW, rowH, 8, CARD_HL);
-                drawRoundRect(modalX + 35, rowY - 4, rowW, rowH, 8, ACCENT);
-            } else {
-                drawFilledRoundRect(modalX + 35, rowY - 4, rowW, rowH, 8, {24, 24, 28, 200});
-                drawRoundRect(modalX + 35, rowY - 4, rowW, rowH, 8, {45, 45, 52, 180});
-            }
-
-            // Checkbox box
-            int boxX = modalX + 50, boxY = rowY + 6, boxS = 22;
-            if (clearItems[i].checked) {
-                drawFilledRoundRect(boxX, boxY, boxS, boxS, 5, ACCENT);
-                drawTextCentered("X", boxX + boxS / 2, boxY + 2, {14, 14, 16, 255}, m_fontSmall);
-            } else {
-                drawRoundRect(boxX, boxY, boxS, boxS, 5, {120, 130, 150, 200});
-            }
-
-            drawText(clearItems[i].label, boxX + boxS + 16, rowY + 8, isFocused ? ACCENT : TEXT_PRIMARY, m_fontNormal);
-            std::string sizeStr = formatBytes(clearItems[i].bytes);
-            drawText(sizeStr, modalX + modalW - 60 - (int)sizeStr.size() * 9, rowY + 8, {220, 220, 230, 255}, m_fontNormal);
-
-            rowY += 56;
-        }
-
-        // Action Buttons
-        int btn1W = 210, btnH = 38;
-        int btn1X = modalX + 50;
-        int btnY = modalY + modalH - 58;
-        drawFilledRoundRect(btn1X, btnY, btn1W, btnH, 8, {180, 45, 45, 220});
-        drawRoundRect(btn1X, btnY, btn1W, btnH, 8, {255, 90, 90, 255});
-        drawTextCentered("[X] Clean Selected", btn1X + btn1W / 2, btnY + 9, TEXT_PRIMARY, m_fontSmall);
-
-        int btn2W = 160;
-        int btn2X = modalX + modalW - 50 - btn2W;
-        drawFilledRoundRect(btn2X, btnY, btn2W, btnH, 8, {26, 26, 32, 220});
-        drawRoundRect(btn2X, btnY, btn2W, btnH, 8, {55, 55, 65, 255});
-        drawTextCentered("[B] Cancel", btn2X + btn2W / 2, btnY + 9, TEXT_SECONDARY, m_fontSmall);
-
-        drawTextCentered("[Up/Down] Navigate   [A] Toggle   [X] Clean   [B] Cancel",
-                         modalX + modalW / 2, modalY + modalH - 18, {120, 130, 150, 180}, m_fontSmall);
-    }
+void App::streamLines(const Stream& s, std::string& line1, std::string& line2) {
+    StreamCardDisplay card = formatStreamCard(s);
+    line1 = card.line1;
+    line2 = card.line2;
 }
 
 void App::updateCacheSizes() {
@@ -5288,20 +2500,6 @@ void App::updateCacheSizes() {
     m_cachedHistoryBytes = histBytes;
     m_totalCacheBytes = imgBytes + logBytes + homeBytes + histBytes;
 
-    auto formatBytes = [](uint64_t bytes) -> std::string {
-        char buf[64];
-        if (bytes >= 1024 * 1024) {
-            snprintf(buf, sizeof(buf), "%.1f MB", (double)bytes / (1024.0 * 1024.0));
-        } else if (bytes >= 1024) {
-            snprintf(buf, sizeof(buf), "%.1f KB", (double)bytes / 1024.0);
-        } else {
-            snprintf(buf, sizeof(buf), "%llu B", (unsigned long long)bytes);
-        }
-        return std::string(buf);
-    };
-
-    m_cachedCacheSizeStr = "Posters: " + formatBytes(imgBytes) + "  •  Logs: " + formatBytes(logBytes) +
-                           "  •  Home: " + formatBytes(homeBytes) + "  (Total: " + formatBytes(m_totalCacheBytes) + ")";
     m_lastCacheCalcTime = SDL_GetTicks();
 }
 
@@ -5394,463 +2592,6 @@ void App::renderResourceHUD() {
     drawTextCentered(hudStr, hudX + hudW / 2, hudY + 3, {230, 230, 235, 255}, m_fontSmall);
 }
 
-void App::drawTopNavBar() {
-    // 1. Brand Logo
-    drawText("SwitchStream", 32, 18, TEXT_PRIMARY, m_fontLarge);
-
-    // 2. Top Navigation Pill Bar
-    int navX = 220, navY = 14, navW = 570, navH = 40;
-    drawFilledRoundRect(navX, navY, navW, navH, 20, NAV_CONTAINER);
-    drawRoundRect(navX, navY, navW, navH, 20, NAV_BORDER);
-
-    struct NavTab {
-        std::string label;
-        int width;
-        Screen targetScreen;
-    };
-
-    const std::vector<NavTab> tabs = {
-        {"Home",         84,  Screen::HOME},
-        {"Search [Y]",   114, Screen::SEARCH},
-        {"Library [L]",  114, Screen::LIBRARY},
-        {"Addons [R]",   114, Screen::ADDONS},
-        {"Settings [X]", 124, Screen::SETTINGS}
-    };
-
-    int curX = navX + 4;
-    for (const auto& tab : tabs) {
-        bool active = (m_screen == tab.targetScreen);
-        if (active) {
-            drawFilledRoundRect(curX, navY + 4, tab.width, navH - 8, 16, ACCENT);
-            drawTextCentered(tab.label, curX + tab.width / 2, navY + 9, {14, 14, 16, 255}, m_fontNormal);
-        } else {
-            drawTextCentered(tab.label, curX + tab.width / 2, navY + 9, TEXT_SECONDARY, m_fontNormal);
-        }
-        curX += tab.width + 4;
-    }
-
-    // Right quick exit badge
-    drawFilledRoundRect(SCREEN_W - 130, 18, 90, 32, 16, {24, 24, 28, 200});
-    drawRoundRect(SCREEN_W - 130, 18, 90, 32, 16, {44, 44, 52, 180});
-    drawTextCentered("[+] Exit", SCREEN_W - 85, 23, TEXT_SECONDARY, m_fontSmall);
-}
-
-
-void App::drawNavBar() {
-    int barY = SCREEN_H - 38;
-    int barH = 38;
-
-    // Background bar
-    drawFilledRect(0, barY, SCREEN_W, barH, {10, 10, 12, 250});
-    drawFilledRect(0, barY, SCREEN_W, 1, NAV_BORDER);
-
-    auto drawBtnPrompt = [this](const std::string& btn, const std::string& label, int x, int y) -> int {
-        int btnW = std::max(22, (int)btn.size() * 10 + 10);
-        int btnH = 20;
-        // Button pill
-        drawFilledRoundRect(x, y - 2, btnW, btnH, btnH / 2, {26, 26, 32, 255});
-        drawRoundRect(x, y - 2, btnW, btnH, btnH / 2, {55, 55, 65, 255});
-        drawTextCentered(btn, x + btnW / 2, y, {240, 240, 245, 255}, m_fontSmall);
-
-        // Label
-        drawText(label, x + btnW + 7, y, TEXT_SECONDARY, m_fontSmall);
-        int labelW = (int)label.size() * 8 + 18;
-        return x + btnW + labelW;
-    };
-
-    int curX = 40;
-    int curY = barY + 9;
-
-    switch (m_screen) {
-    case Screen::HOME:
-        curX = drawBtnPrompt("A", "Select", curX, curY);
-        curX = drawBtnPrompt("B", "Refresh", curX, curY);
-        curX = drawBtnPrompt("Y", "Search", curX, curY);
-        curX = drawBtnPrompt("L/R", "Tabs", curX, curY);
-        curX = drawBtnPrompt("+", "Exit", curX, curY);
-        break;
-    case Screen::SEARCH:
-        curX = drawBtnPrompt("A", "Select", curX, curY);
-        curX = drawBtnPrompt("B", "Back", curX, curY);
-        curX = drawBtnPrompt("X", "Sort", curX, curY);
-        curX = drawBtnPrompt("Y", "New Search", curX, curY);
-        break;
-    case Screen::DETAIL: {
-        bool hasEpisodes = false;
-        bool inEpisodes = false;
-        {
-            std::lock_guard<std::mutex> lock(m_streamsMutex);
-            hasEpisodes = !m_detailEpisodes.empty();
-            inEpisodes = (m_detailFocus == DetailFocus::EPISODES);
-        }
-
-        const LibraryItem* libItem = m_library.getItem(m_detailMeta.id);
-        std::string bmLabel = (libItem && libItem->bookmarked) ? "Bookmarked" : "Bookmark";
-
-        std::vector<std::pair<std::string, std::string>> prompts;
-        if (hasEpisodes && inEpisodes) {
-            prompts.push_back({"A", "Streams"});
-            prompts.push_back({"L/R", "Season"});
-            prompts.push_back({"B", "Back"});
-            prompts.push_back({"X", bmLabel});
-        } else {
-            prompts.push_back({"A", "Play Stream"});
-            prompts.push_back({"B", hasEpisodes ? "Episodes" : "Back"});
-            prompts.push_back({"X", bmLabel});
-        }
-
-        int totalW = 0;
-        for (const auto& p : prompts) {
-            int btnW = std::max(22, (int)p.first.size() * 10 + 10);
-            int labelW = (int)p.second.size() * 8 + 18;
-            totalW += btnW + labelW + 24;
-        }
-        totalW -= 24;
-
-        int centeredX = std::max(40, (SCREEN_W - totalW) / 2);
-        for (const auto& p : prompts) {
-            centeredX = drawBtnPrompt(p.first, p.second, centeredX, curY) + 24;
-        }
-        break;
-    }
-    case Screen::LIBRARY:
-        curX = drawBtnPrompt("A", "Play / Resume", curX, curY);
-        curX = drawBtnPrompt("B", "Back", curX, curY);
-        curX = drawBtnPrompt("X", "Remove", curX, curY);
-        break;
-    case Screen::ADDONS:
-        curX = drawBtnPrompt("A", "Toggle / Install", curX, curY);
-        curX = drawBtnPrompt("B", "Back", curX, curY);
-        break;
-    case Screen::SETTINGS:
-        curX = drawBtnPrompt("A", "Select", curX, curY);
-        curX = drawBtnPrompt("B", "Back", curX, curY);
-        break;
-    default:
-        curX = drawBtnPrompt("A", "Select", curX, curY);
-        curX = drawBtnPrompt("B", "Back", curX, curY);
-        break;
-    }
-}
-
-// ─── Drawing helpers ─────────────────────────
-
-void App::drawText(const std::string& text, int x, int y,
-                    SDL_Color color, TTF_Font* font) {
-    if (text.empty()) return;
-    TTF_Font* f = font ? font : m_fontNormal;
-    SDL_Surface* surface = TTF_RenderUTF8_Blended(f, text.c_str(), color);
-    if (!surface) return;
-    SDL_Texture* texture = SDL_CreateTextureFromSurface(m_renderer, surface);
-    SDL_Rect dst = {x, y, surface->w, surface->h};
-    SDL_RenderCopy(m_renderer, texture, nullptr, &dst);
-    SDL_DestroyTexture(texture);
-    SDL_FreeSurface(surface);
-}
-
-void App::drawTextCentered(const std::string& text, int cx, int y,
-                           SDL_Color color, TTF_Font* font) {
-    if (text.empty()) return;
-    TTF_Font* f = font ? font : m_fontNormal;
-    SDL_Surface* surface = TTF_RenderUTF8_Blended(f, text.c_str(), color);
-    if (!surface) return;
-    SDL_Texture* texture = SDL_CreateTextureFromSurface(m_renderer, surface);
-    int x = cx - surface->w / 2;
-    SDL_Rect dst = {x, y, surface->w, surface->h};
-    SDL_RenderCopy(m_renderer, texture, nullptr, &dst);
-    SDL_DestroyTexture(texture);
-    SDL_FreeSurface(surface);
-}
-
-int App::drawTextWrapped(const std::string& text, int x, int y, int wrapWidth,
-                         SDL_Color color, TTF_Font* font, int maxHeight) {
-    if (text.empty()) return 0;
-    TTF_Font* f = font ? font : m_fontNormal;
-    SDL_Surface* surface = TTF_RenderUTF8_Blended_Wrapped(f, text.c_str(), color, wrapWidth);
-    if (!surface) return 0;
-    int h = surface->h;
-    int renderH = (maxHeight > 0 && h > maxHeight) ? maxHeight : h;
-    SDL_Texture* texture = SDL_CreateTextureFromSurface(m_renderer, surface);
-    SDL_Rect src = {0, 0, surface->w, renderH};
-    SDL_Rect dst = {x, y, surface->w, renderH};
-    SDL_RenderCopy(m_renderer, texture, &src, &dst);
-    SDL_DestroyTexture(texture);
-    SDL_FreeSurface(surface);
-    return renderH;
-}
-
-void App::drawAddonIcon(int x, int y, int size, const std::string& name, const std::string& category, SDL_Texture* logoTex) {
-    if (logoTex) {
-        drawFilledRoundRect(x, y, size, size, 12, {24, 30, 44, 255});
-        drawRoundRect(x, y, size, size, 12, {60, 75, 105, 200});
-        SDL_Rect dst = {x + 5, y + 5, size - 10, size - 10};
-        SDL_RenderCopy(m_renderer, logoTex, nullptr, &dst);
-        return;
-    }
-
-    std::string low = name + " " + category;
-    for (char& c : low) c = (char)tolower((unsigned char)c);
-
-    int cx = x + size / 2;
-    int cy = y + size / 2;
-
-    if (low.find("torrent") != std::string::npos || low.find("magnet") != std::string::npos) {
-        // --- Horseshoe Magnet Icon (like Torrentio in mockup) ---
-        drawFilledRoundRect(x, y, size, size, 12, {16, 52, 60, 255});
-        drawRoundRect(x, y, size, size, 12, {30, 140, 155, 200});
-
-        // Magnet legs (Red)
-        SDL_Color magRed = {235, 65, 65, 255};
-        drawFilledRect(cx - 15, cy - 8, 8, 14, magRed); // Left leg
-        drawFilledRect(cx + 7, cy - 8, 8, 14, magRed);  // Right leg
-        // Magnet U-bend bottom
-        drawFilledRoundRect(cx - 15, cy - 2, 30, 16, 8, magRed);
-        // Cut out inner hole of the U
-        drawFilledRoundRect(cx - 7, cy - 2, 14, 10, 4, {16, 52, 60, 255});
-
-        // Silver pole tips
-        SDL_Color silver = {225, 235, 245, 255};
-        drawFilledRect(cx - 15, cy - 14, 8, 6, silver);
-        drawFilledRect(cx + 7, cy - 14, 8, 6, silver);
-
-        // Magnetic spark dots/arcs (White/Silver)
-        SDL_Color spark = {240, 240, 245, 240};
-        drawFilledRect(cx - 13, cy - 19, 4, 3, spark);
-        drawFilledRect(cx + 9, cy - 19, 4, 3, spark);
-        drawFilledRect(cx - 2, cy - 21, 4, 3, spark);
-    }
-    else if (low.find("cinemeta") != std::string::npos || (low.find("catalog") != std::string::npos && low.find("sub") == std::string::npos && low.find("asian") == std::string::npos && low.find("k-drama") == std::string::npos && low.find("kdrama") == std::string::npos)) {
-        // --- Film Reel & Popcorn Bucket (like Cinemeta in mockup) ---
-        drawFilledRoundRect(x, y, size, size, 12, {24, 46, 88, 255});
-        drawRoundRect(x, y, size, size, 12, {45, 95, 185, 200});
-
-        // Film Reel (Circular body)
-        SDL_Color reelColor = {75, 125, 210, 255};
-        drawFilledRoundRect(cx - 18, cy - 15, 22, 22, 11, reelColor);
-        drawFilledRoundRect(cx - 12, cy - 9, 10, 10, 5, {24, 46, 88, 255});
-        // Reel perforations
-        drawFilledRect(cx - 17, cy - 6, 3, 4, {24, 46, 88, 255});
-        drawFilledRect(cx - 2, cy - 6, 3, 4, {24, 46, 88, 255});
-        drawFilledRect(cx - 9, cy - 14, 4, 3, {24, 46, 88, 255});
-        drawFilledRect(cx - 9, cy + 2, 4, 3, {24, 46, 88, 255});
-
-        // Popcorn bucket (Red and white stripes)
-        drawFilledRect(cx + 2, cy - 6, 15, 19, {230, 50, 50, 255});
-        drawFilledRect(cx + 6, cy - 6, 3, 19, {250, 250, 250, 255});
-        drawFilledRect(cx + 12, cy - 6, 3, 19, {250, 250, 250, 255});
-        // Popcorn puffs on top
-        SDL_Color corn = {255, 220, 75, 255};
-        drawFilledRoundRect(cx + 1, cy - 12, 7, 7, 3, corn);
-        drawFilledRoundRect(cx + 6, cy - 15, 8, 8, 4, corn);
-        drawFilledRoundRect(cx + 12, cy - 11, 7, 7, 3, corn);
-    }
-    else if (low.find("yastream") != std::string::npos || low.find("drama") != std::string::npos || low.find("asian") != std::string::npos) {
-        if (low.find("kdrama") != std::string::npos || low.find("k-drama") != std::string::npos || low.find("crush") != std::string::npos) {
-            // --- Heart Icon (like K-Drama Crush in mockup) ---
-            drawFilledRoundRect(x, y, size, size, 12, {85, 25, 55, 255});
-            drawRoundRect(x, y, size, size, 12, {180, 55, 115, 200});
-
-            SDL_Color heart = {255, 65, 120, 255};
-            drawFilledRoundRect(cx - 14, cy - 12, 14, 14, 7, heart);
-            drawFilledRoundRect(cx, cy - 12, 14, 14, 7, heart);
-            // Lower triangle
-            for (int row = 0; row < 14; ++row) {
-                int hw = 14 - row;
-                drawFilledRect(cx - hw, cy - 2 + row, hw * 2, 1, heart);
-            }
-        } else {
-            // --- Pagoda Temple Silhouette (like yastream in mockup) ---
-            drawFilledRoundRect(x, y, size, size, 12, {22, 58, 42, 255});
-            drawRoundRect(x, y, size, size, 12, {42, 140, 88, 200});
-
-            SDL_Color gold = {235, 195, 75, 255};
-            // Top roof eave (curved tips)
-            drawFilledRect(cx - 16, cy - 12, 32, 4, gold);
-            drawFilledRect(cx - 18, cy - 14, 4, 3, gold);
-            drawFilledRect(cx + 14, cy - 14, 4, 3, gold);
-            // Mid roof eave
-            drawFilledRect(cx - 14, cy - 4, 28, 4, gold);
-            drawFilledRect(cx - 16, cy - 6, 4, 3, gold);
-            drawFilledRect(cx + 12, cy - 6, 4, 3, gold);
-            // Pillars
-            drawFilledRect(cx - 10, cy, 4, 12, gold);
-            drawFilledRect(cx + 6, cy, 4, 12, gold);
-            // Base foundation
-            drawFilledRect(cx - 14, cy + 12, 28, 3, gold);
-        }
-    }
-    else if (low.find("sub") != std::string::npos || low.find("opensub") != std::string::npos) {
-        // --- Speech Bubble / Subtitles CC Icon (like OpenSubtitles in mockup) ---
-        drawFilledRoundRect(x, y, size, size, 12, {70, 60, 22, 255});
-        drawRoundRect(x, y, size, size, 12, {160, 138, 45, 200});
-
-        SDL_Color subBg = {240, 215, 120, 255};
-        drawFilledRoundRect(cx - 16, cy - 12, 32, 22, 6, subBg);
-        // Bubble pointer tail
-        drawFilledRect(cx - 10, cy + 10, 6, 4, subBg);
-        drawFilledRect(cx - 13, cy + 12, 4, 2, subBg);
-
-        // Subtitle line bars inside
-        drawFilledRect(cx - 11, cy - 6, 22, 3, {40, 32, 10, 255});
-        drawFilledRect(cx - 11, cy, 15, 3, {40, 32, 10, 255});
-    }
-    else if (low.find("stream") != std::string::npos || low.find("flix") != std::string::npos || low.find("movie") != std::string::npos) {
-        // --- Monitor with Play Button ---
-        drawFilledRoundRect(x, y, size, size, 12, {24, 38, 62, 255});
-        drawRoundRect(x, y, size, size, 12, {50, 95, 160, 200});
-
-        // TV / Screen
-        drawFilledRoundRect(cx - 17, cy - 13, 34, 23, 4, {36, 52, 85, 255});
-        drawRoundRect(cx - 17, cy - 13, 34, 23, 4, {70, 120, 200, 255});
-        // Stand
-        drawFilledRect(cx - 3, cy + 10, 6, 4, {70, 120, 200, 255});
-        drawFilledRect(cx - 8, cy + 14, 16, 2, {70, 120, 200, 255});
-
-        // White Play Triangle
-        SDL_Color playCol = {255, 255, 255, 255};
-        for (int p = 0; p < 8; ++p) {
-            drawFilledRect(cx - 4 + p, cy - 7 + p, 2, 14 - p * 2, playCol);
-        }
-    }
-    else {
-        // --- Interlocking Puzzle Piece / Extension Icon ---
-        drawFilledRoundRect(x, y, size, size, 12, {34, 44, 64, 255});
-        drawRoundRect(x, y, size, size, 12, {68, 88, 128, 200});
-
-        SDL_Color puz = {130, 165, 225, 255};
-        drawFilledRoundRect(cx - 11, cy - 11, 22, 22, 4, puz);
-        // Top tab
-        drawFilledRoundRect(cx - 4, cy - 16, 8, 7, 3, puz);
-        // Right tab
-        drawFilledRoundRect(cx + 9, cy - 4, 7, 8, 3, puz);
-    }
-}
-
-void App::drawRect(int x, int y, int w, int h, SDL_Color color) {
-    SDL_SetRenderDrawColor(m_renderer, color.r, color.g, color.b, color.a);
-    SDL_Rect r = {x, y, w, h};
-    SDL_RenderDrawRect(m_renderer, &r);
-}
-
-void App::drawFilledRect(int x, int y, int w, int h, SDL_Color color) {
-    SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(m_renderer, color.r, color.g, color.b, color.a);
-    SDL_Rect r = {x, y, w, h};
-    SDL_RenderFillRect(m_renderer, &r);
-}
-
-void App::drawRoundRect(int x, int y, int w, int h, int r, SDL_Color color) {
-    if (r <= 0) {
-        drawRect(x, y, w, h, color);
-        return;
-    }
-    if (r > w / 2) r = w / 2;
-    if (r > h / 2) r = h / 2;
-
-    SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(m_renderer, color.r, color.g, color.b, color.a);
-
-    // Draw straight lines
-    SDL_RenderDrawLine(m_renderer, x + r, y, x + w - r, y); // Top
-    SDL_RenderDrawLine(m_renderer, x + r, y + h - 1, x + w - r, y + h - 1); // Bottom
-    SDL_RenderDrawLine(m_renderer, x, y + r, x, y + h - r); // Left
-    SDL_RenderDrawLine(m_renderer, x + w - 1, y + r, x + w - 1, y + h - r); // Right
-
-    // Draw corners
-    auto drawCornerOutline = [&](int cx, int cy, int rx, int ry, int quadrant) {
-        int lastX = -1, lastY = -1;
-        for (int angle = 0; angle <= 90; angle += 5) {
-            double rad = angle * M_PI / 180.0;
-            int px = (int)(rx * cos(rad) + 0.5);
-            int py = (int)(ry * sin(rad) + 0.5);
-            
-            int targetX = 0, targetY = 0;
-            if (quadrant == 0) { // top-left
-                targetX = cx - px;
-                targetY = cy - py;
-            } else if (quadrant == 1) { // top-right
-                targetX = cx + px;
-                targetY = cy - py;
-            } else if (quadrant == 2) { // bottom-left
-                targetX = cx - px;
-                targetY = cy + py;
-            } else if (quadrant == 3) { // bottom-right
-                targetX = cx + px;
-                targetY = cy + py;
-            }
-
-            if (lastX != -1) {
-                SDL_RenderDrawLine(m_renderer, lastX, lastY, targetX, targetY);
-            }
-            lastX = targetX;
-            lastY = targetY;
-        }
-    };
-
-    drawCornerOutline(x + r, y + r, r, r, 0); // top-left
-    drawCornerOutline(x + w - r - 1, y + r, r, r, 1); // top-right
-    drawCornerOutline(x + r, y + h - r - 1, r, r, 2); // bottom-left
-    drawCornerOutline(x + w - r - 1, y + h - r - 1, r, r, 3); // bottom-right
-}
-
-void App::drawFilledRoundRect(int x, int y, int w, int h, int r, SDL_Color color) {
-    if (r <= 0) {
-        drawFilledRect(x, y, w, h, color);
-        return;
-    }
-    if (r > w / 2) r = w / 2;
-    if (r > h / 2) r = h / 2;
-
-    SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(m_renderer, color.r, color.g, color.b, color.a);
-
-    // Draw the main body rectangles
-    SDL_Rect rectBody = { x + r, y, w - 2 * r, h };
-    SDL_Rect rectLeft = { x, y + r, r, h - 2 * r };
-    SDL_Rect rectRight = { x + w - r, y + r, r, h - 2 * r };
-    SDL_RenderFillRect(m_renderer, &rectBody);
-    SDL_RenderFillRect(m_renderer, &rectLeft);
-    SDL_RenderFillRect(m_renderer, &rectRight);
-
-    // Draw the 4 corners (filled quarter-circles)
-    auto drawCorner = [&](int cx, int cy, int rx, int ry, int dx, int dy) {
-        for (int py = 0; py <= ry; py++) {
-            int px = (int)(rx * sqrt(1.0 - (double)(py * py) / (ry * ry)) + 0.5);
-            SDL_Rect lineRect = { 
-                cx + (dx < 0 ? -px : 0), 
-                cy + dy * py, 
-                px, 
-                1 
-            };
-            SDL_RenderFillRect(m_renderer, &lineRect);
-        }
-    };
-
-    drawCorner(x + r, y + r, r, r, -1, -1); // top-left
-    drawCorner(x + w - r, y + r, r, r, 1, -1); // top-right
-    drawCorner(x + r, y + h - r, r, r, -1, 1); // bottom-left
-    drawCorner(x + w - r, y + h - r, r, r, 1, 1); // bottom-right
-}
-
-void App::maskRoundedCorners(int x, int y, int w, int h, int r, SDL_Color bgColor) {
-    if (r <= 0) return;
-    SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(m_renderer, bgColor.r, bgColor.g, bgColor.b, bgColor.a);
-    int rSq = r * r;
-    for (int j = 0; j < r; j++) {
-        for (int i = 0; i < r; i++) {
-            int di = r - 1 - i;
-            int dj = r - 1 - j;
-            if (di * di + dj * dj >= rSq) {
-                SDL_RenderDrawPoint(m_renderer, x + i, y + j);
-                SDL_RenderDrawPoint(m_renderer, x + w - 1 - i, y + j);
-                SDL_RenderDrawPoint(m_renderer, x + i, y + h - 1 - j);
-                SDL_RenderDrawPoint(m_renderer, x + w - 1 - i, y + h - 1 - j);
-            }
-        }
-    }
-}
-
 void App::drawSpinner(int cx, int cy, int radius) {
     // Directly renders the user's 3D glowing pill asset
     // Aspect ratio of the pill asset is 205 x 136 (~1.507 : 1)
@@ -5884,120 +2625,6 @@ void App::drawSpinner(int cx, int cy, int radius) {
         drawFilledRoundRect(renderX, renderY, pillW, pillH, r, {255, 255, 255, alpha});
         drawRoundRect(renderX, renderY, pillW, pillH, r, {255, 255, 255, 200});
     }
-}
-
-void App::drawPoster(const MetaItem& item, int x, int y, int w, int h) {
-    auto drawFallbackCard = [&]() {
-        // Base dark card
-        drawFilledRoundRect(x, y, w, h, 8, {18, 18, 22, 255});
-        drawRoundRect(x, y, w, h, 8, {38, 38, 44, 180});
-
-        // Center media badge circle
-        int circleSize = std::min(44, w / 3);
-        drawFilledRoundRect(x + w / 2 - circleSize / 2, y + h / 2 - circleSize / 2 - 12, circleSize, circleSize, circleSize / 2, {28, 28, 34, 255});
-        const char* icon = (item.type == "series" || item.type == "tv") ? "📺" : "🎬";
-        drawTextCentered(icon, x + w / 2, y + h / 2 - 18, TEXT_PRIMARY, m_fontNormal);
-
-        // Top tag (e.g. S01E01 or Year or type)
-        if (!item.releaseInfo.empty()) {
-            int tagW = (int)item.releaseInfo.size() * 8 + 12;
-            int tagH = 18;
-            drawFilledRoundRect(x + w - tagW - 6, y + 6, tagW, tagH, 4, {255, 255, 255, 220});
-            drawTextCentered(item.releaseInfo, x + w - tagW / 2 - 6, y + 8, {14, 14, 16, 255}, m_fontSmall);
-        }
-
-        // Bottom title container
-        int titleBoxH = std::min(42, h / 4);
-        drawFilledRoundRect(x + 2, y + h - titleBoxH - 2, w - 4, titleBoxH, 6, {12, 12, 14, 220});
-        std::string disp = item.name;
-        if (disp.size() > 16) disp = disp.substr(0, 14) + "..";
-        drawTextCentered(disp, x + w / 2, y + h - titleBoxH + 4, TEXT_PRIMARY, m_fontSmall);
-    };
-
-    if (item.poster.empty()) {
-        drawFallbackCard();
-        return;
-    }
-
-    std::string titleKey = normalizeTitleKey(item.name, item.type);
-
-    // 1. Try title-based cache in RAM first, then URL-based cache
-    SDL_Texture* tex = nullptr;
-    if (!titleKey.empty()) {
-        tex = m_imageCache->get(titleKey);
-    }
-    if (!tex && !item.poster.empty()) {
-        tex = m_imageCache->get(item.poster);
-    }
-    if (tex) {
-        SDL_Rect dst = {x, y, w, h};
-        SDL_RenderCopy(m_renderer, tex, nullptr, &dst);
-        return;
-    }
-
-    // 2. If it's already loading or failed, draw the placeholder and return
-    bool isLoading = false;
-    bool isFailed = false;
-    {
-        std::lock_guard<std::mutex> lock(m_downloadedMutex);
-        if ((!titleKey.empty() && m_failedPosters.find(titleKey) != m_failedPosters.end()) ||
-            (!item.poster.empty() && m_failedPosters.find(item.poster) != m_failedPosters.end())) {
-            isFailed = true;
-        }
-        if ((!titleKey.empty() && m_loadingPosters.find(titleKey) != m_loadingPosters.end()) ||
-            (!item.poster.empty() && m_loadingPosters.find(item.poster) != m_loadingPosters.end())) {
-            isLoading = true;
-        }
-    }
-
-    if (isFailed) {
-        drawFallbackCard();
-        return;
-    }
-
-    if (!isLoading && !item.poster.empty()) {
-        {
-            std::lock_guard<std::mutex> lock(m_downloadedMutex);
-            if (!titleKey.empty()) m_loadingPosters.insert(titleKey);
-            m_loadingPosters.insert(item.poster);
-        }
-
-        // Add to download queue
-        {
-            std::lock_guard<std::mutex> lock(m_downloadQueueMutex);
-            bool alreadyQueued = false;
-            for (const auto& job : m_downloadQueue) {
-                if (job.url == item.poster || (!titleKey.empty() && job.titleKey == titleKey)) {
-                    alreadyQueued = true;
-                    break;
-                }
-            }
-            if (!alreadyQueued) {
-                if (item.poster.rfind("local-lookup:", 0) == 0 || item.poster[0] == '/' || item.poster.rfind("sdmc:", 0) == 0) {
-                    m_downloadQueue.insert(m_downloadQueue.begin(), {item.poster, titleKey});
-                } else {
-                    m_downloadQueue.push_back({item.poster, titleKey});
-                }
-                m_downloadQueueCV.notify_one();
-            }
-        }
-    }
-
-    // Draw loading card with subtle spinner
-    drawFilledRoundRect(x, y, w, h, 8, CARD_COLOR);
-    drawRoundRect(x, y, w, h, 8, {38, 46, 64, 180});
-    drawSpinner(x + w / 2, y + h / 2, 16);
-}
-
-std::string App::normalizeTitleKey(const std::string& title, const std::string& type) {
-    if (title.empty()) return "";
-    std::string norm = type.empty() ? "title:" : (type + ":");
-    for (char c : title) {
-        if (isalnum((unsigned char)c)) {
-            norm += (char)tolower((unsigned char)c);
-        }
-    }
-    return norm;
 }
 
 static std::string urlToHash(const std::string& key) {
@@ -6065,19 +2692,17 @@ void App::prequeuePosters(const std::vector<CatalogRow>& rows, int maxRows) {
     for (int r = 0; r < (int)rows.size() && r < maxRows; ++r) {
         for (const auto& item : rows[r].items) {
             if (item.poster.empty()) continue;
-            std::string titleKey = normalizeTitleKey(item.name, item.type);
-            if (m_imageCache && !titleKey.empty() && m_imageCache->has(titleKey)) continue;
             if (m_imageCache && m_imageCache->has(item.poster)) continue;
 
             bool alreadyQueued = false;
             for (const auto& job : m_downloadQueue) {
-                if (job.url == item.poster || (!titleKey.empty() && job.titleKey == titleKey)) {
+                if (job.url == item.poster) {
                     alreadyQueued = true;
                     break;
                 }
             }
             if (!alreadyQueued) {
-                m_downloadQueue.push_back({item.poster, titleKey});
+                m_downloadQueue.push_back({item.poster});
             }
         }
     }
@@ -6181,10 +2806,6 @@ void App::downloadWorkerLoop() {
             m_downloadQueue.erase(m_downloadQueue.begin());
         }
 
-        std::string titleCacheFile;
-        if (!job.titleKey.empty()) {
-            titleCacheFile = getDiskCachePath(job.titleKey);
-        }
         std::string urlCacheFile = getDiskCachePath(job.url);
 
         std::string imgData;
@@ -6197,12 +2818,7 @@ void App::downloadWorkerLoop() {
             }
         }
 
-        // 1. Check title-based disk cache first!
-        if (!loadedFromDisk && !titleCacheFile.empty() && readDiskCache(titleCacheFile, imgData)) {
-            loadedFromDisk = true;
-        }
-
-        // 2. Check url-based disk cache second
+        // 1. Check disk cache
         if (!loadedFromDisk && !urlCacheFile.empty() && readDiskCache(urlCacheFile, imgData)) {
             loadedFromDisk = true;
         }
@@ -6257,7 +2873,6 @@ void App::downloadWorkerLoop() {
                 auto imgResp = m_imageHttp.downloadBytes(posterUrl, 8);
                 if (imgResp.ok() && imgResp.body.size() >= 128) {
                     imgData = std::move(imgResp.body);
-                    if (!titleCacheFile.empty()) writeDiskCache(titleCacheFile, imgData);
                     if (!urlCacheFile.empty()) writeDiskCache(urlCacheFile, imgData);
                     loadedFromDisk = true;
                     printf("[LocalLookup] Successfully cached poster (%zu bytes)\n", imgData.size());
@@ -6273,13 +2888,9 @@ void App::downloadWorkerLoop() {
         if (!loadedFromDisk && !job.url.empty() && job.url.rfind("http", 0) == 0) {
             // Skip known dead/hanging URLs
             if (job.url.find("baby-beamup.club/logo.png") == std::string::npos) {
-                auto resp = m_imageHttp.downloadBytes(job.url, 4);
+                auto resp = m_imageHttp.downloadBytes(job.url, job.maxW ? 12 : 6);
                 if (resp.ok() && resp.body.size() >= 128) {
                     imgData = std::move(resp.body);
-                    // Save to disk by title key AND url key so next load instantly hits disk cache!
-                    if (!titleCacheFile.empty()) {
-                        writeDiskCache(titleCacheFile, imgData);
-                    }
                     if (!urlCacheFile.empty()) {
                         writeDiskCache(urlCacheFile, imgData);
                     }
@@ -6290,20 +2901,15 @@ void App::downloadWorkerLoop() {
         // 4. Dispatch to main thread for texture creation
         {
             std::lock_guard<std::mutex> lock(m_downloadedMutex);
-            if (!job.titleKey.empty()) m_loadingPosters.erase(job.titleKey);
-            m_loadingPosters.erase(job.url);
             if (!imgData.empty()) {
                 DownloadedImage img;
                 img.url = job.url;
-                img.titleKey = job.titleKey;
+                img.maxW = job.maxW;
                 img.data = std::move(imgData);
                 m_downloadedQueue.push_back(std::move(img));
             } else {
-                bool isLocal = (job.url.rfind("local-lookup:", 0) == 0);
-                if (!isLocal) {
-                    if (!job.titleKey.empty()) m_failedPosters.insert(job.titleKey);
-                    m_failedPosters.insert(job.url);
-                }
+                m_loadingPosters.erase(job.url);
+                m_failedPosters.insert(job.url);
             }
         }
     }
@@ -6346,11 +2952,11 @@ void App::refreshHome() {
         m_installThread.join();
     }
     if (m_loadingHome) {
-        m_http.cancel();
+        m_homeHttp.cancel();
         if (m_homeLoadingThread.joinable()) {
             m_homeLoadingThread.join();
         }
-        m_http.reset();
+        m_homeHttp.reset();
         m_loadingHome = false;
     } else if (m_homeLoadingThread.joinable()) {
         m_homeLoadingThread.join();
@@ -6372,11 +2978,11 @@ void App::refreshHome() {
 void App::loadHomeCatalogs(bool force) {
     if (m_loadingHome) {
         if (!force) return;
-        m_http.cancel();
+        m_homeHttp.cancel();
         if (m_homeLoadingThread.joinable()) {
             m_homeLoadingThread.join();
         }
-        m_http.reset();
+        m_homeHttp.reset();
         m_loadingHome = false;
     } else {
         if (m_homeLoadingThread.joinable()) {
@@ -6385,27 +2991,28 @@ void App::loadHomeCatalogs(bool force) {
     }
 
     m_loadingHome = true;
+    {
+        // Drop rows of addons that have been disabled or uninstalled
+        std::set<std::string> active;
+        for (const auto& a : m_addonManager.getAddons()) {
+            if (a.enabled) active.insert(a.transportUrl);
+        }
+        std::lock_guard<std::mutex> lock(m_homeMutex);
+        m_homeCatalogs.erase(std::remove_if(m_homeCatalogs.begin(), m_homeCatalogs.end(),
+            [&active](const CatalogRow& r) { return !active.count(r.transportUrl); }), m_homeCatalogs.end());
+    }
+    m_homeDisplayDirty = true;
     m_homeLoadingThread = std::thread([this]() {
         m_addonManager.getHomeCatalogsProgressive("",
             [this](CatalogRow&& row) {
                 std::lock_guard<std::mutex> lock(m_homeMutex);
-                bool found = false;
-                for (auto& existing : m_homeCatalogs) {
-                    if (existing.transportUrl == row.transportUrl &&
-                        existing.catalogId == row.catalogId &&
-                        existing.type == row.type) {
-                        existing.items = std::move(row.items);
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
-                    auto it = std::lower_bound(m_homeCatalogs.begin(), m_homeCatalogs.end(), row,
-                        [](const CatalogRow& a, const CatalogRow& b) {
-                            return a.sortOrder < b.sortOrder;
-                        });
-                    m_homeCatalogs.insert(it, std::move(row));
-                }
+                m_homeCatalogs.erase(std::remove_if(m_homeCatalogs.begin(), m_homeCatalogs.end(),
+                    [&row](const CatalogRow& r) {
+                        return r.transportUrl == row.transportUrl && r.catalogId == row.catalogId && r.type == row.type;
+                    }), m_homeCatalogs.end());
+                auto it = std::lower_bound(m_homeCatalogs.begin(), m_homeCatalogs.end(), row,
+                    [](const CatalogRow& a, const CatalogRow& b) { return a.sortOrder < b.sortOrder; });
+                m_homeCatalogs.insert(it, std::move(row));
                 m_homeDisplayDirty = true;
                 prequeuePosters(m_homeCatalogs, 2);
             },
@@ -6722,168 +3329,6 @@ std::vector<MetaItem> App::scanLocalVideos() {
     return items;
 }
 
-const std::vector<CatalogRow>& App::getHomeDisplayCatalogs() {
-    uint32_t now = SDL_GetTicks();
-    // Scan local media at most once every 5 seconds
-    if (now - m_lastLocalScanTime > 5000 || m_lastLocalScanTime == 0) {
-        auto scanned = scanLocalVideos();
-        bool changed = (scanned.size() != m_cachedLocalVideos.size());
-        if (!changed) {
-            for (size_t i = 0; i < scanned.size(); i++) {
-                if (scanned[i].id != m_cachedLocalVideos[i].id) {
-                    changed = true;
-                    break;
-                }
-            }
-        }
-        if (changed) {
-            m_cachedLocalVideos = std::move(scanned);
-            m_homeDisplayDirty = true;
-        }
-        m_lastLocalScanTime = now;
-    }
-
-    if (!m_homeDisplayDirty && !m_cachedDisplayCatalogs.empty()) {
-        return m_cachedDisplayCatalogs;
-    }
-
-    m_cachedDisplayCatalogs.clear();
-
-    std::vector<CatalogRow> allCatalogs;
-    {
-        std::lock_guard<std::mutex> lock(m_homeMutex);
-        allCatalogs = m_homeCatalogs;
-    }
-
-    bool hasTmdb = m_addonManager.hasTmdbAddon();
-    std::vector<CatalogRow> localCatalogs;
-
-    auto isLiveTvCatalogRow = [](const CatalogRow& row) -> bool {
-        std::string s = row.addonName + " " + row.catalogName + " " + row.catalogId + " " + row.transportUrl + " " + row.type;
-        for (char& c : s) c = (char)tolower((unsigned char)c);
-        if (s.find("indian-livetv") != std::string::npos ||
-            s.find("indian.tv") != std::string::npos ||
-            s.find("zee5") != std::string::npos ||
-            s.find("sonyliv") != std::string::npos ||
-            s.find("sliv_") != std::string::npos ||
-            s.find("mx_") != std::string::npos ||
-            s.find("live tv") != std::string::npos ||
-            s.find("livetv") != std::string::npos) {
-            return true;
-        }
-        if (row.type == "tv" && !AddonManager::isTmdbAddon(row.addonName, "", row.transportUrl)) {
-            return true;
-        }
-        return false;
-    };
-
-    if (m_homeFilterIndex == 0) {
-        // "All" filter: show all catalogs
-        localCatalogs = allCatalogs;
-    } else if (!hasTmdb) {
-        for (auto& row : allCatalogs) {
-            bool isLive = isLiveTvCatalogRow(row);
-            if (m_homeFilterIndex == 3 && isLive) {
-                localCatalogs.push_back(row);
-            } else if (m_homeFilterIndex == 4 && !isLive) {
-                localCatalogs.push_back(row);
-            }
-        }
-    } else {
-        for (auto& row : allCatalogs) {
-            bool isLive = isLiveTvCatalogRow(row);
-            bool isTmdb = AddonManager::isTmdbAddon(row.addonName, "", row.transportUrl);
-            if (m_homeFilterIndex == 1) {
-                // Movies (TMDB)
-                if (!isLive && isTmdb && (row.type == "movie" || row.catalogId.find("movie") != std::string::npos)) {
-                    localCatalogs.push_back(row);
-                }
-            } else if (m_homeFilterIndex == 2) {
-                // TV Shows / Series (TMDB)
-                if (!isLive && isTmdb && (row.type == "series" || (row.type == "tv" && row.catalogId.find("series") != std::string::npos))) {
-                    localCatalogs.push_back(row);
-                }
-            } else if (m_homeFilterIndex == 3) {
-                // Live TV
-                if (isLive) {
-                    localCatalogs.push_back(row);
-                }
-            } else if (m_homeFilterIndex == 4) {
-                // Add-ons (Catalogs from all other corresponding addons)
-                if (!isTmdb && !isLive) {
-                    localCatalogs.push_back(row);
-                }
-            }
-        }
-    }
-
-    // 1. Local Videos catalog row (placed at the top next to Continue Watching)
-    CatalogRow localRow;
-    bool isLocalEnabled = true;
-    for (const auto& a : m_addonManager.getAddons()) {
-        if (a.manifest.id == "local-media" || a.manifest.id == "local" || a.transportUrl == "local://media") {
-            isLocalEnabled = a.enabled;
-            break;
-        }
-    }
-    bool hasLocal = isLocalEnabled && !m_cachedLocalVideos.empty();
-    if (hasLocal) {
-        localRow.addonName = "Local";
-        localRow.catalogName = "Local Videos";
-        localRow.type = "movie";
-        if (m_homeFilterIndex == 1) {
-            for (const auto& item : m_cachedLocalVideos) {
-                if (item.type == "movie") localRow.items.push_back(item);
-            }
-        } else if (m_homeFilterIndex == 2) {
-            for (const auto& item : m_cachedLocalVideos) {
-                if (item.type == "series" || item.type == "tv") localRow.items.push_back(item);
-            }
-        } else {
-            localRow.items = m_cachedLocalVideos;
-        }
-        hasLocal = !localRow.items.empty();
-    }
-
-    // 2. Continue Watching row
-    auto continueWatching = m_library.getContinueWatching(15);
-    CatalogRow cwRow;
-    bool hasCw = false;
-    if (!continueWatching.empty()) {
-        cwRow.addonName = "SwitchStream";
-        cwRow.catalogName = "Continue Watching";
-        for (const auto& item : continueWatching) {
-            if (hasTmdb) {
-                if (m_homeFilterIndex == 1 && item.type != "movie") continue;
-                if (m_homeFilterIndex == 2 && item.type != "series" && item.type != "tv") continue;
-            }
-            MetaItem meta;
-            meta.id = item.id;
-            meta.type = item.type;
-            meta.name = item.name;
-            meta.poster = item.poster;
-            cwRow.items.push_back(std::move(meta));
-        }
-        hasCw = !cwRow.items.empty();
-    }
-
-    // Insert at the top:
-    // If both exist:
-    //   Row 0: Continue Watching
-    //   Row 1: Local Videos
-    // If only one exists, it becomes Row 0!
-    if (hasLocal && (m_homeFilterIndex == 0 || m_homeFilterIndex == 1 || m_homeFilterIndex == 2 || m_homeFilterIndex == 4)) {
-        localCatalogs.insert(localCatalogs.begin(), std::move(localRow));
-    }
-    if (hasCw && (m_homeFilterIndex == 0 || m_homeFilterIndex == 1 || m_homeFilterIndex == 2)) {
-        localCatalogs.insert(localCatalogs.begin(), std::move(cwRow));
-    }
-
-    m_cachedDisplayCatalogs = std::move(localCatalogs);
-    m_homeDisplayDirty = false;
-    return m_cachedDisplayCatalogs;
-}
-
 void App::saveCurrentPlaybackProgress() {
     double pos = m_player.getPosition();
     double dur = m_player.getDuration();
@@ -6900,69 +3345,6 @@ void App::saveCurrentPlaybackProgress() {
         m_homeDisplayDirty = true;
         printf("[App] Saved watch progress for '%s': %.1f%% (pos=%.1fs, dur=%.1fs)\n",
                m_detailMeta.name.c_str(), prog * 100.0, pos, dur);
-    }
-}
-
-void App::performSearch(const std::string& query) {
-    if (m_searchThread.joinable()) {
-        m_searchThread.join();
-    }
-    
-    m_loadingSearch = true;
-    m_searchIndex = 0;
-    {
-        std::lock_guard<std::mutex> lock(m_searchMutex);
-        m_searchResults.clear();
-    }
-
-    m_searchThread = std::thread([this, query]() {
-        auto results = m_addonManager.search(query);
-
-        // Also search local videos stored on SD card (/switch/switchstream/videos)
-        std::vector<MetaItem> localMatches;
-        for (const auto& item : m_cachedLocalVideos) {
-            if (AddonManager::itemMatchesQuery(item.name, query)) {
-                MetaItem m = item;
-                m.addonName = "Local Media";
-                localMatches.push_back(std::move(m));
-            }
-        }
-        if (!localMatches.empty()) {
-            results.insert(results.begin(), localMatches.begin(), localMatches.end());
-        }
-
-        {
-            std::lock_guard<std::mutex> lock(m_searchMutex);
-            m_searchResults = std::move(results);
-            sortSearchResults();
-        }
-        m_loadingSearch = false;
-    });
-}
-
-void App::sortSearchResults() {
-    if (m_searchSort == SearchSort::YEAR_DESC) {
-        std::sort(m_searchResults.begin(), m_searchResults.end(), [](const MetaItem& a, const MetaItem& b) {
-            auto getYear = [](const std::string& str) -> int {
-                for (size_t i = 0; i < str.size(); i++) {
-                    if (std::isdigit(static_cast<unsigned char>(str[i]))) {
-                        int num = 0;
-                        size_t j = i;
-                        while (j < str.size() && std::isdigit(static_cast<unsigned char>(str[j]))) {
-                            num = num * 10 + (str[j] - '0');
-                            j++;
-                        }
-                        if (num >= 1900 && num <= 2100) return num;
-                        i = j;
-                    }
-                }
-                return 0;
-            };
-            int yA = getYear(a.releaseInfo);
-            int yB = getYear(b.releaseInfo);
-            if (yA != yB) return yA > yB; // Year descending
-            return a.name < b.name;       // Alphabetic fallback
-        });
     }
 }
 
@@ -7022,6 +3404,7 @@ void App::detailWorkerLoop() {
                 if (!resp.meta.name.empty()) loadedMeta.name = resp.meta.name;
                 if (!resp.meta.poster.empty()) loadedMeta.poster = resp.meta.poster;
                 if (!resp.meta.background.empty()) loadedMeta.background = resp.meta.background;
+                if (!resp.meta.logo.empty()) loadedMeta.logo = resp.meta.logo;
                 if (!resp.meta.description.empty()) loadedMeta.description = resp.meta.description;
                 if (!resp.meta.releaseInfo.empty()) loadedMeta.releaseInfo = resp.meta.releaseInfo;
                 if (!resp.meta.runtime.empty()) loadedMeta.runtime = resp.meta.runtime;
@@ -7327,8 +3710,8 @@ void App::detailWorkerLoop() {
                 std::string resolvedImdb;
                 if (isCollection) {
                     std::string movieTitle;
-                    if (!m_detailEpisodes.empty() && m_detailEpisodeIndex >= 0 && m_detailEpisodeIndex < (int)m_detailEpisodes.size()) {
-                        movieTitle = m_detailEpisodes[m_detailEpisodeIndex].title;
+                    if (const Video* ep = currentEpisode()) {
+                        movieTitle = ep->title;
                     }
                     if (!movieTitle.empty()) {
                         resolvedImdb = resolveImdbIdFromCinemeta(m_http, "movie", movieTitle);
@@ -7342,9 +3725,9 @@ void App::detailWorkerLoop() {
                     std::string targetEp = resolvedImdb;
                     if (!isCollection && (type == "series" || type == "tv")) {
                         int s = 1, e = 1;
-                        if (!m_detailEpisodes.empty() && m_detailEpisodeIndex >= 0 && m_detailEpisodeIndex < (int)m_detailEpisodes.size()) {
-                            s = m_detailEpisodes[m_detailEpisodeIndex].season > 0 ? m_detailEpisodes[m_detailEpisodeIndex].season : 1;
-                            e = m_detailEpisodes[m_detailEpisodeIndex].episode > 0 ? m_detailEpisodes[m_detailEpisodeIndex].episode : 1;
+                        if (const Video* ep = currentEpisode()) {
+                            s = ep->season > 0 ? ep->season : 1;
+                            e = ep->episode > 0 ? ep->episode : 1;
                         }
                         targetEp += ":" + std::to_string(s) + ":" + std::to_string(e);
                     }
@@ -7418,8 +3801,8 @@ void App::detailWorkerLoop() {
                     std::string movieTitle;
                     {
                         std::lock_guard<std::mutex> lock(m_streamsMutex);
-                        if (!m_detailEpisodes.empty() && m_detailEpisodeIndex >= 0 && m_detailEpisodeIndex < (int)m_detailEpisodes.size()) {
-                            movieTitle = m_detailEpisodes[m_detailEpisodeIndex].title;
+                        if (const Video* ep = currentEpisode()) {
+                            movieTitle = ep->title;
                         }
                     }
                     if (!movieTitle.empty()) {
@@ -7595,9 +3978,9 @@ void App::loadAdditionalStreams() {
     int s = 1, e = 1;
     {
         std::lock_guard<std::mutex> lock(m_streamsMutex);
-        if (!m_detailEpisodes.empty() && m_detailEpisodeIndex >= 0 && m_detailEpisodeIndex < (int)m_detailEpisodes.size()) {
-            s = m_detailEpisodes[m_detailEpisodeIndex].season > 0 ? m_detailEpisodes[m_detailEpisodeIndex].season : 1;
-            e = m_detailEpisodes[m_detailEpisodeIndex].episode > 0 ? m_detailEpisodes[m_detailEpisodeIndex].episode : 1;
+        if (const Video* ep = currentEpisode()) {
+            s = ep->season > 0 ? ep->season : 1;
+            e = ep->episode > 0 ? ep->episode : 1;
         }
         m_loadingStreams = true;
     }
@@ -7863,7 +4246,7 @@ void App::playStream(const Stream& stream) {
     m_osdShowTime = SDL_GetTicks();
 }
 
-void App::openSwkbd(std::string& output, const std::string& header, const std::string& initialText) {
+bool App::openSwkbd(std::string& output, const std::string& header, const std::string& initialText) {
 #ifdef __SWITCH__
     SwkbdConfig kbd;
     swkbdCreate(&kbd, 0);
@@ -7880,7 +4263,9 @@ void App::openSwkbd(std::string& output, const std::string& header, const std::s
     swkbdClose(&kbd);
     if (R_SUCCEEDED(rc)) {
         output = buf;
+        return true;
     }
+    return false;
 #else
     printf("\n--- INPUT REQUIRED ---\n");
     if (!header.empty()) {
@@ -7903,7 +4288,9 @@ void App::openSwkbd(std::string& output, const std::string& header, const std::s
         } else {
             output = str;
         }
+        return true;
     }
+    return false;
 #endif
 }
 
@@ -7913,6 +4300,7 @@ void App::shutdown() {
 
     // 0. Cancel all in-flight HTTP requests so blocked threads return quickly
     m_http.cancel();
+    m_homeHttp.cancel();
     m_imageHttp.cancel();
 
     // Signal sleeping threads (torrent poller) to wake up immediately
@@ -7939,9 +4327,10 @@ void App::shutdown() {
     if (m_homeLoadingThread.joinable()) {
         m_homeLoadingThread.join(); // returns fast: curl aborted
     }
-    if (m_searchThread.joinable()) {
-        m_searchThread.join(); // returns fast: curl aborted
+    for (auto& task : m_tasks) {
+        if (task.thread.joinable()) task.thread.join(); // returns fast: curl aborted
     }
+    m_tasks.clear();
     m_workerRunning = false;
     m_workerCv.notify_all();
     if (m_detailWorkerThread.joinable()) {
@@ -7978,6 +4367,10 @@ void App::shutdown() {
     if (m_fontNormal) { TTF_CloseFont(m_fontNormal); m_fontNormal = nullptr; }
     if (m_fontSmall)  { TTF_CloseFont(m_fontSmall);  m_fontSmall  = nullptr; }
     
+    clearTextCache();
+    if (m_fontBold)   { TTF_CloseFont(m_fontBold);   m_fontBold   = nullptr; }
+    if (m_fontTitle)  { TTF_CloseFont(m_fontTitle);  m_fontTitle  = nullptr; }
+    if (m_iconTexture) { SDL_DestroyTexture(m_iconTexture); m_iconTexture = nullptr; }
     if (m_pillTexture) { SDL_DestroyTexture(m_pillTexture); m_pillTexture = nullptr; }
     if (m_renderer) { SDL_DestroyRenderer(m_renderer); m_renderer = nullptr; }
     if (m_window)   { SDL_DestroyWindow(m_window);     m_window   = nullptr; }
@@ -7997,132 +4390,6 @@ void App::handleDrag(int dx, int dy) {
            dx, dy, m_dragAccumX, m_dragAccumY, (int)m_screen);
 
     switch (m_screen) {
-    case Screen::HOME: {
-        const auto& localCatalogs = getHomeDisplayCatalogs();
-        if (localCatalogs.empty()) return;
-
-        // Vertical scroll (scroll rows)
-        m_dragAccumY += dy;
-        if (abs(m_dragAccumY) >= 60) {
-            int rowDiff = -m_dragAccumY / 60;
-            int prevRow = m_homeRowIndex;
-            m_homeRowIndex = std::clamp(m_homeRowIndex + rowDiff, 0, (int)localCatalogs.size() - 1);
-            m_homeColIndex = 0; // reset column
-            m_dragAccumY = 0;
-            printf("[Touch] Drag HOME Row: %d -> %d\n", prevRow, m_homeRowIndex);
-        }
-
-        // Horizontal scroll (scroll posters in the current row)
-        m_dragAccumX += dx;
-        if (m_homeRowIndex >= 0 && m_homeRowIndex < (int)localCatalogs.size()) {
-            int maxCol = (int)localCatalogs[m_homeRowIndex].items.size() - 1;
-            if (abs(m_dragAccumX) >= 40) {
-                int colDiff = -m_dragAccumX / 40;
-                int prevCol = m_homeColIndex;
-                m_homeColIndex = std::clamp(m_homeColIndex + colDiff, 0, maxCol);
-                m_dragAccumX = 0;
-                printf("[Touch] Drag HOME Col: %d -> %d\n", prevCol, m_homeColIndex);
-            }
-        }
-        break;
-    }
-
-    case Screen::SEARCH: {
-        std::vector<MetaItem> localResults;
-        {
-            std::lock_guard<std::mutex> lock(m_searchMutex);
-            localResults = m_searchResults;
-        }
-        if (localResults.empty()) return;
-
-        m_dragAccumY += dy;
-        if (abs(m_dragAccumY) >= 20) {
-            int diff = -m_dragAccumY / 20;
-            int prev = m_searchIndex;
-            m_searchIndex = std::clamp(m_searchIndex + diff, 0, (int)localResults.size() - 1);
-            m_dragAccumY = 0;
-            printf("[Touch] Drag SEARCH Index: %d -> %d\n", prev, m_searchIndex);
-        }
-        break;
-    }
-
-    case Screen::DETAIL: {
-        std::vector<Video> localEpisodes;
-        std::vector<Stream> localStreams;
-        {
-            std::lock_guard<std::mutex> lock(m_streamsMutex);
-            localEpisodes = m_detailEpisodes;
-            localStreams = m_detailStreams;
-        }
-
-        m_dragAccumY += dy;
-        if (abs(m_dragAccumY) >= 15) {
-            int diff = -m_dragAccumY / 15;
-            
-            if (m_lastMouseX >= 840) {
-                if (!localStreams.empty()) {
-                    std::lock_guard<std::mutex> lock(m_streamsMutex);
-                    m_detailStreamIndex = std::clamp(m_detailStreamIndex + diff, 0, (int)localStreams.size() - 1);
-                    m_dragAccumY = 0;
-                }
-            } else if (!localEpisodes.empty()) {
-                std::lock_guard<std::mutex> lock(m_streamsMutex);
-                m_detailEpisodeIndex = std::clamp(m_detailEpisodeIndex + diff, 0, (int)localEpisodes.size() - 1);
-                m_dragAccumY = 0;
-            }
-        }
-        break;
-    }
-
-    case Screen::LIBRARY: {
-        auto items = m_library.getRecentlyWatched(20);
-        if (items.empty()) return;
-
-        m_dragAccumY += dy;
-        if (abs(m_dragAccumY) >= 20) {
-            int diff = -m_dragAccumY / 20;
-            int prev = m_libraryIndex;
-            m_libraryIndex = std::clamp(m_libraryIndex + diff, 0, (int)items.size() - 1);
-            m_dragAccumY = 0;
-            printf("[Touch] Drag LIBRARY Index: %d -> %d\n", prev, m_libraryIndex);
-        }
-        break;
-    }
-
-    case Screen::ADDONS: {
-        m_dragAccumY += dy;
-        if (abs(m_dragAccumY) >= 30) {
-            int diff = -m_dragAccumY / 30;
-            if (m_addonTab == 0) {
-                auto addons = m_addonManager.getAddons();
-                if (!addons.empty()) {
-                    int prev = m_addonIndex;
-                    m_addonIndex = std::clamp(m_addonIndex + diff * 3, 0, (int)addons.size() - 1);
-                    printf("[Touch] Drag ADDON Index (Installed): %d -> %d\n", prev, m_addonIndex);
-                }
-            } else {
-                int prev = m_addonDiscoverIndex;
-                m_addonDiscoverIndex = std::clamp(m_addonDiscoverIndex + diff * 3, 0, (int)DISCOVER_ADDONS.size() - 1);
-                printf("[Touch] Drag ADDON Index (Discover): %d -> %d\n", prev, m_addonDiscoverIndex);
-            }
-            m_dragAccumY = 0;
-        }
-        break;
-    }
-
-    case Screen::SETTINGS: {
-        m_dragAccumY += dy;
-        if (abs(m_dragAccumY) >= 30) {
-            int diff = -m_dragAccumY / 30;
-            int totalSettings = 7 + (m_addonManager.getShowResourceMonitor() ? 4 : 0);
-            int prev = m_settingsIndex;
-            m_settingsIndex = std::clamp(m_settingsIndex + diff, 0, totalSettings - 1);
-            m_dragAccumY = 0;
-            printf("[Touch] Drag SETTINGS Index: %d -> %d\n", prev, m_settingsIndex);
-        }
-        break;
-    }
-
     case Screen::PLAYER: {
         if (m_showSubList) {
             m_dragAccumY += dy;
@@ -8201,139 +4468,13 @@ void App::handleDrag(int dx, int dy) {
     }
 
     default:
+        scrollBy(dx, dy);
         break;
     }
 }
 
 void App::handleLongPress(int x, int y) {
-    printf("[Touch] handleLongPress triggered: x=%d, y=%d, screen=%d\n", x, y, (int)m_screen);
-    if (x < 0 || x >= SCREEN_W || y < 0 || y >= SCREEN_H) return;
-
-    switch (m_screen) {
-    case Screen::HOME: {
-        const auto& localCatalogs = getHomeDisplayCatalogs();
-        if (localCatalogs.empty()) return;
-
-        int startY = 122;
-        int firstRow = m_homeRowIndex > 0 ? m_homeRowIndex - 1 : 0;
-
-        auto getRowHeight = [&localCatalogs](int r) -> int {
-            if (r < 0 || r >= (int)localCatalogs.size()) return 280;
-            bool isCW = (localCatalogs[r].addonName == "SwitchStream" || localCatalogs[r].catalogName == "Continue Watching");
-            bool isLocal = (localCatalogs[r].addonName == "Local" || localCatalogs[r].catalogName == "Local Videos");
-            return (isCW || isLocal) ? 175 : 280;
-        };
-
-        int curY = startY;
-        for (int r = firstRow; r < (int)localCatalogs.size(); r++) {
-            if (curY + 36 > SCREEN_H - 40) break;
-            auto& row = localCatalogs[r];
-            int thisRowH = getRowHeight(r);
-            bool isCW = (row.addonName == "SwitchStream" || row.catalogName == "Continue Watching");
-            bool isLocal = (row.addonName == "Local" || row.catalogName == "Local Videos");
-            int cardW = (isCW || isLocal) ? 208 : POSTER_W;
-            int cardH = (isCW || isLocal) ? 118 : POSTER_H;
-            int cardGap = (isCW || isLocal) ? 16 : POSTER_GAP;
-            int maxVisibleCols = (SCREEN_W - 80) / (cardW + cardGap);
-
-            int startCol = 0;
-            if (r == m_homeRowIndex && m_homeColIndex >= maxVisibleCols)
-                startCol = m_homeColIndex - maxVisibleCols + 1;
-
-            int cardY = curY + 34;
-            for (int c = startCol; c < (int)row.items.size() && c < startCol + maxVisibleCols; c++) {
-                int cardX = 40 + (c - startCol) * (cardW + cardGap);
-                if (x >= cardX && x < cardX + cardW && y >= cardY && y < cardY + cardH) {
-                    auto& item = row.items[c];
-                    m_homeRowIndex = r;
-                    m_homeColIndex = c;
-                    m_library.toggleBookmark(item.id, item.type, item.name, item.poster);
-                    m_library.save(LIB_FILE);
-                    printf("[Touch] LongPress HOME bookmarked item ID: %s (%s)\n", item.id.c_str(), item.name.c_str());
-                    return;
-                }
-            }
-            curY += thisRowH;
-        }
-        break;
-    }
-
-    case Screen::DETAIL: {
-        m_library.toggleBookmark(m_detailMeta.id, m_detailMeta.type,
-                                  m_detailMeta.name, m_detailMeta.poster);
-        m_library.save(LIB_FILE);
-        printf("[Touch] LongPress DETAIL bookmarked item ID: %s (%s)\n", m_detailMeta.id.c_str(), m_detailMeta.name.c_str());
-        break;
-    }
-
-    case Screen::LIBRARY: {
-        auto items = m_library.getRecentlyWatched(20);
-        if (items.empty()) return;
-
-        int itemY = 90;
-        for (int i = 0; i < (int)items.size() && itemY < SCREEN_H - 60; i++) {
-            if (x >= 30 && x <= SCREEN_W - 30 && y >= itemY - 2 && y <= itemY + 44) {
-                m_libraryIndex = i;
-                m_library.toggleBookmark(items[i].id, items[i].type, items[i].name, items[i].poster);
-                m_library.save(LIB_FILE);
-                printf("[Touch] LongPress LIBRARY bookmarked item ID: %s (%s)\n", items[i].id.c_str(), items[i].name.c_str());
-                return;
-            }
-            itemY += 50;
-        }
-        break;
-    }
-
-    case Screen::ADDONS: {
-        auto addons = m_addonManager.getAddons();
-        int totalItems = (m_addonTab == 0) ? (int)addons.size() : (int)DISCOVER_ADDONS.size();
-        int curIndex = (m_addonTab == 0) ? m_addonIndex : m_addonDiscoverIndex;
-        int curRow = (totalItems > 0) ? (curIndex / 3) : 0;
-        int startRow = (curRow >= 2) ? curRow - 1 : 0;
-        int startIdx = startRow * 3;
-        int endIdx = std::min(totalItems, startIdx + 6);
-
-        int cardW = 380, cardH = 240;
-        int startX = 40, startY = 114;
-        int gapX = 30, gapY = 16;
-
-        for (int i = startIdx; i < endIdx; ++i) {
-            int rel = i - startIdx;
-            int r = rel / 3;
-            int c = rel % 3;
-            int cx = startX + c * (cardW + gapX);
-            int cy = startY + r * (cardH + gapY);
-
-            if (x >= cx && x <= cx + cardW && y >= cy && y <= cy + cardH) {
-                if (m_addonTab == 0 && i < (int)addons.size()) {
-                    std::string addonId = addons[i].manifest.id;
-                    std::string addonUrl = addons[i].transportUrl;
-                    if (addonId == "local-media" || addonId == "local" || addonUrl == "local://media") {
-                        return;
-                    }
-                    m_loading = true;
-                    m_addonActionText = "Removing addon...";
-                    if (m_installThread.joinable()) m_installThread.join();
-                    m_installThread = std::thread([this, addonId, addonUrl]() {
-                        m_addonManager.removeAddon(addonId);
-                        m_addonManager.removeAddon(addonUrl);
-                        m_addonManager.saveConfig(CONFIG_FILE);
-                        if (m_addonIndex > 0) m_addonIndex--;
-                        loadHomeCatalogs(true);
-                        m_loading = false;
-                        m_addonActionText = "";
-                    });
-                    printf("[Touch] LongPress ADDONS removed addon ID: %s\n", addonId.c_str());
-                    return;
-                }
-            }
-        }
-        break;
-    }
-
-    default:
-        break;
-    }
+    if (m_screen != Screen::PLAYER) activateHit(x, y, true);
 }
 
 void App::triggerSkipIndicator(double deltaSec) {

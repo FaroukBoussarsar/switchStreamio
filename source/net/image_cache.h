@@ -28,10 +28,8 @@ public:
 
     // Store downloaded image data as texture
     // Returns the created texture (owned by cache)
-    SDL_Texture* store(const std::string& url, const void* data, size_t dataSize);
-
-    // Link an alias key (e.g. titleKey) to an already-cached target key (e.g. url) without duplicating memory
-    void addAlias(const std::string& aliasKey, const std::string& targetKey);
+    // maxW: size limit in pixels, 0 = poster size
+    SDL_Texture* store(const std::string& url, const void* data, size_t dataSize, int maxW = 0);
 
     // Check if URL or title key is in cache
     bool has(const std::string& url) const;
