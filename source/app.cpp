@@ -1924,7 +1924,7 @@ void App::renderPlayer() {
 
             drawTextCentered("!  UNABLE TO PLAY STREAM", SCREEN_W/2, cardY + 45, {255, 90, 90, 255}, m_fontLarge);
             drawTextCentered(errMsg, SCREEN_W/2, cardY + 105, TEXT_PRIMARY, m_fontNormal);
-            drawTextCentered("No active seeders or peers responded for this torrent.", SCREEN_W/2, cardY + 145, {180, 195, 215, 255}, m_fontSmall);
+            drawTextCentered(isNativeTorrent ? "The torrent may have no active seeders, or no playable video." : "The link may have expired, or its server may be down.", SCREEN_W/2, cardY + 145, {180, 195, 215, 255}, m_fontSmall);
             drawTextCentered("Please select a different stream provider or quality option.", SCREEN_W/2, cardY + 175, TEXT_SECONDARY, m_fontSmall);
 
             int btnW = 300;
@@ -3424,9 +3424,11 @@ void App::detailWorkerLoop() {
             // Only true series and TMDB movie collections should show the episodic list!
             bool isLiveTv = (id.rfind("zee5:", 0) == 0 || id.rfind("sliv:", 0) == 0 || id.rfind("mx:", 0) == 0 ||
                              loadedMeta.id.rfind("zee5:", 0) == 0 || loadedMeta.id.rfind("sliv:", 0) == 0 || loadedMeta.id.rfind("mx:", 0) == 0 ||
-                             type == "channel" || loadedMeta.type == "channel");
+                             ((type == "channel" || loadedMeta.type == "channel") && id.rfind("yt_id:", 0) != 0));
             bool isCollection = !isLiveTv && (id.rfind("ctmdb.", 0) == 0 || loadedMeta.type == "collections" || type == "collections");
-            bool isSeries = !isLiveTv && (loadedMeta.type == "series" || (loadedMeta.type == "tv" && !loadedMeta.videos.empty()) || type == "series");
+            // A YouTube channel's uploads are listed like episodes
+            bool isYouTube = id.rfind("yt_id:", 0) == 0;
+            bool isSeries = !isLiveTv && (loadedMeta.type == "series" || (isYouTube && !loadedMeta.videos.empty()) || (loadedMeta.type == "tv" && !loadedMeta.videos.empty()) || type == "series");
             if ((loadedMeta.type == "movie" && !isCollection) || isLiveTv) {
                 loadedMeta.videos.clear();
             }
@@ -3445,7 +3447,8 @@ void App::detailWorkerLoop() {
 
             if ((isSeries || isCollection) && !loadedMeta.videos.empty()) {
                 std::vector<Video> sortedEps = loadedMeta.videos;
-                std::sort(sortedEps.begin(), sortedEps.end(), [](const Video& a, const Video& b) {
+                std::stable_sort(sortedEps.begin(), sortedEps.end(), [isYouTube](const Video& a, const Video& b) {
+                    if (isYouTube) return a.released > b.released; // newest first
                     if (a.season != b.season) return a.season < b.season;
                     return a.episode < b.episode;
                 });
@@ -3507,7 +3510,7 @@ void App::detailWorkerLoop() {
                         rawStreams.insert(rawStreams.begin(), directKiss);
                     }
 
-                    if (!singleSource && firstEpId.rfind("tt", 0) != 0) {
+                    if (!singleSource && !isYouTube && firstEpId.rfind("tt", 0) != 0) {
                         std::string targetImdb;
                         if (isCollection) {
                             std::string movieTitle = !sortedEps.empty() && !sortedEps[0].title.empty() ? sortedEps[0].title : metaName;
@@ -3549,8 +3552,8 @@ void App::detailWorkerLoop() {
                                 }
                             } else if (!s.infoHash.empty()) {
                                 Stream conv = s;
-                                conv.url = "magnet:?xt=urn:btih:" + s.infoHash + DEFAULT_MAGNET_TRACKERS;
-                                if (seenUrls.insert(conv.url).second) {
+                                conv.url = "magnet:?xt=urn:btih:" + s.infoHash + DEFAULT_MAGNET_TRACKERS + s.trackers;
+                                if (seenUrls.insert("btih:" + s.infoHash).second) {
                                     loadedStreams.push_back(conv);
                                 }
                             }
@@ -3610,7 +3613,7 @@ void App::detailWorkerLoop() {
                 rawStreams.insert(rawStreams.begin(), directKiss);
             }
 
-            if (!singleSource && queryMovieId.rfind("tt", 0) != 0) {
+            if (!singleSource && queryMovieId.rfind("tt", 0) != 0 && queryMovieId.rfind("yt_id:", 0) != 0) {
                 std::string resolvedImdb;
                 if (!loadedMeta.imdb_id.empty() && loadedMeta.imdb_id.rfind("tt", 0) == 0) {
                     resolvedImdb = loadedMeta.imdb_id;
@@ -3651,8 +3654,8 @@ void App::detailWorkerLoop() {
                         }
                     } else if (!s.infoHash.empty()) {
                         Stream conv = s;
-                        conv.url = "magnet:?xt=urn:btih:" + s.infoHash + DEFAULT_MAGNET_TRACKERS;
-                        if (seenUrls.insert(conv.url).second) {
+                        conv.url = "magnet:?xt=urn:btih:" + s.infoHash + DEFAULT_MAGNET_TRACKERS + s.trackers;
+                        if (seenUrls.insert("btih:" + s.infoHash).second) {
                             loadedStreams.push_back(conv);
                         }
                     }
@@ -3711,7 +3714,7 @@ void App::detailWorkerLoop() {
                 rawStreams.insert(rawStreams.begin(), directKiss);
             }
 
-            if (!singleSource && id.rfind("tt", 0) != 0) {
+            if (!singleSource && id.rfind("tt", 0) != 0 && id.rfind("yt_id:", 0) != 0) {
                 std::string resolvedImdb;
                 if (isCollection) {
                     std::string movieTitle;
@@ -3769,8 +3772,8 @@ void App::detailWorkerLoop() {
                         }
                     } else if (!s.infoHash.empty()) {
                         Stream modified = s;
-                        modified.url = "magnet:?xt=urn:btih:" + s.infoHash + DEFAULT_MAGNET_TRACKERS;
-                        if (seenUrls.insert(modified.url).second) {
+                        modified.url = "magnet:?xt=urn:btih:" + s.infoHash + DEFAULT_MAGNET_TRACKERS + s.trackers;
+                        if (seenUrls.insert("btih:" + s.infoHash).second) {
                             loadedStreams.push_back(modified);
                         }
                     }
@@ -3799,7 +3802,7 @@ void App::detailWorkerLoop() {
             auto extraStreams = m_addonManager.getAllStreams(type, queryId, "", excludeFilter);
 
             // Also resolve IMDb if not tt ID
-            if (id.rfind("tt", 0) != 0) {
+            if (id.rfind("tt", 0) != 0 && id.rfind("yt_id:", 0) != 0) {
                 std::string resolvedImdb;
                 bool isCollection = (type == "collections" || id.rfind("ctmdb.", 0) == 0);
                 if (isCollection) {
@@ -3857,7 +3860,7 @@ void App::detailWorkerLoop() {
                         converted.push_back(conv);
                     } else if (!st.infoHash.empty()) {
                         Stream conv = st;
-                        conv.url = "magnet:?xt=urn:btih:" + st.infoHash + DEFAULT_MAGNET_TRACKERS;
+                        conv.url = "magnet:?xt=urn:btih:" + st.infoHash + DEFAULT_MAGNET_TRACKERS + st.trackers;
                         converted.push_back(conv);
                     }
                 } else {
@@ -4132,7 +4135,7 @@ void App::playStream(const Stream& stream) {
             "&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce"
             "&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce"
             "&tr=udp%3A%2F%2Fexplodie.org%3A6969%2Fannounce";
-        playUrl = "magnet:?xt=urn:btih:" + stream.infoHash + DEFAULT_MAGNET_TRACKERS;
+        playUrl = "magnet:?xt=urn:btih:" + stream.infoHash + DEFAULT_MAGNET_TRACKERS + stream.trackers;
     }
 
     if (playUrl.empty()) {

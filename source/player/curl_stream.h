@@ -18,6 +18,10 @@ public:
     int64_t getSize() const;
     void cancel();
 
+    // Why the last link failed, in words for the user ("" = no known problem)
+    static std::string problem();
+    static void setProblem(const std::string& text);
+
 private:
     void startThread(int64_t offset);
     void stopThread();
@@ -44,6 +48,9 @@ private:
     bool m_stop = false;
 
     int64_t m_position = 0;
+    int64_t m_offset = 0; // where the current request starts
+    int64_t m_skip = 0;   // bytes to drop before m_offset when the server ignores ranges
+    int m_status = 0;     // HTTP status of the answer being read
     int64_t m_totalSize = -1;
 };
 

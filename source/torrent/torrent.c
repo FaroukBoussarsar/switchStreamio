@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <stdbool.h>
 #include <time.h>
 
 #include <switch.h>
@@ -109,9 +111,13 @@ static int parse_info_fields(torrent_meta *t, be_node *info, char *err, size_t e
             return -1;
         }
         int64_t off = 0;
-        for (size_t i = 0; i < files->list.count && t->file_count < MAX_FILES; i++) {
+        for (size_t i = 0; i < files->list.count; i++) {
             be_node *flen = be_dict_get(files->list.items[i], "length");
             if (!flen || flen->type != BE_INT) continue;
+            if (t->file_count >= MAX_FILES) {   // not listed, but still part of the size
+                t->total_len += flen->i;
+                continue;
+            }
 
             torrent_file *tf = &t->files[t->file_count++];
             tf->length = flen->i;
@@ -359,18 +365,25 @@ int torrent_load_magnet_peers(torrent_meta *t, const char *magnet_uri,
 
     // Announce with a temporary stub (info_hash + borrowed trackers + default trackers) to find
     // peers, before we know piece counts or size.
-    torrent_meta stub;
-    memset(&stub, 0, sizeof(stub));
-    memcpy(stub.info_hash, m.info_hash, 20);
-    for (int i = 0; i < m.tracker_count; i++) add_tracker(&stub, m.trackers[i], strlen(m.trackers[i]));
-    add_default_trackers(&stub);
-    stub.total_len = 0;
-    torrent_meta_trackers = stub.tracker_count;
+    // On the heap: its file table is too big for a thread stack.
+    torrent_meta *stub = calloc(1, sizeof(*stub));
+    if (!stub) {
+        magnet_free(&m);
+        torrent_meta_state = META_FAIL;
+        set_err(err, errlen, "out of memory");
+        return -1;
+    }
+    memcpy(stub->info_hash, m.info_hash, 20);
+    for (int i = 0; i < m.tracker_count; i++) add_tracker(stub, m.trackers[i], strlen(m.trackers[i]));
+    add_default_trackers(stub);
+    stub->total_len = 0;
+    torrent_meta_trackers = stub->tracker_count;
 
     torrent_meta_state = META_ANNOUNCE;
     peer_addr peers[80];
-    int n = torrent_announce(&stub, peers, 80, err, errlen);
-    for (int i = 0; i < stub.tracker_count; i++) free(stub.trackers[i]);
+    int n = torrent_announce(stub, peers, 80, err, errlen);
+    for (int i = 0; i < stub->tracker_count; i++) free(stub->trackers[i]);
+    free(stub);
 
     if (g_torrent_open_cancel) {
         magnet_free(&m);
@@ -552,6 +565,32 @@ int torrent_largest_file(const torrent_meta *t) {
         }
     }
     return best;
+}
+
+static bool has_ext(const char *path, const char *const *exts) {
+    const char *dot = strrchr(path, '.');
+    if (!dot) return false;
+    for (; *exts; exts++)
+        if (strcasecmp(dot + 1, *exts) == 0) return true;
+    return false;
+}
+
+int torrent_pick_file(const torrent_meta *t, int wanted) {
+    static const char *const VIDEO[] = {"mkv", "mp4", "avi", "m4v", "mov", "webm", "ts", "m2ts", "mts",
+                                        "wmv", "flv", "mpg", "mpeg", "vob", "ogv", "3gp", "divx", NULL};
+    static const char *const ARCHIVE[] = {"rar", "zip", "7z", "tar", "gz", "exe", NULL};
+    static const char *const EXTRA[] = {"txt", "nfo", "srt", "sub", "idx", "ass", "ssa", "vtt", "sup", "jpg", "jpeg", "png",
+                                        "gif", "webp", "html", "htm", "url", "md", "sfv", "mp3", "m4a", "flac", "pdf", NULL};
+    // Overrule the addon only when its file clearly is not a video
+    if (wanted >= 0 && wanted < t->file_count && !has_ext(t->files[wanted].path, ARCHIVE) &&
+        !has_ext(t->files[wanted].path, EXTRA))
+        return wanted;
+    int best = -1;
+    for (int i = 0; i < t->file_count; i++)
+        if (has_ext(t->files[i].path, VIDEO) && (best < 0 || t->files[i].length > t->files[best].length)) best = i;
+    if (best >= 0) return best;
+    best = torrent_largest_file(t);   // unusual or missing extension: let the player try
+    return best >= 0 && has_ext(t->files[best].path, ARCHIVE) ? -1 : best;
 }
 
 int64_t torrent_piece_len(const torrent_meta *t, int64_t index) {

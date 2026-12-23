@@ -1168,6 +1168,18 @@ std::vector<Stream> AddonManager::getAllStreams(const std::string& type,
     }
 
     std::vector<Stream> allStreams;
+
+    // Channel addons only name the video ("yt_id:CHANNEL:VIDEO") and leave it to the app to play it from YouTube
+    if (videoId.rfind("yt_id:", 0) == 0) {
+        const std::string video = videoId.substr(videoId.rfind(':') + 1);
+        if (video.size() == 11 && video.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") == std::string::npos) {
+            Stream s;
+            s.ytId = video;
+            s.name = "YouTube";
+            s.addonName = "YouTube";
+            allStreams.push_back(std::move(s));
+        }
+    }
     using StreamVec = std::vector<Stream>;
     std::vector<std::future<StreamVec>> futures;
     futures.reserve(localAddons.size());

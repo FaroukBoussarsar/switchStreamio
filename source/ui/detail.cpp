@@ -189,6 +189,7 @@ void App::inputDetail(u64 kDown) {
 
 static std::string episodeTitle(const Video& ep, bool collection) {
     if (collection) return ep.title.empty() ? "Movie " + std::to_string(ep.episode) : ep.title;
+    if (ep.episode == 0 && ep.id.rfind("yt_id:", 0) == 0) return ep.title; // a channel's upload has no number
     return std::to_string(ep.episode) + ". " + (ep.title.empty() ? "Episode " + std::to_string(ep.episode) : ep.title);
 }
 
@@ -283,7 +284,7 @@ void App::renderEpisodePanel(int x, int y, int w, int h) {
     const auto list = seasonEpisodes();
     const int season = m_detailSeasonFilter < (int)m_detailSeasons.size() ? m_detailSeasons[m_detailSeasonFilter] : 0;
 
-    std::string title = collection ? "Movies" : season == 0 ? "Specials" : "Season " + std::to_string(season);
+    std::string title = collection ? "Movies" : m_detailMeta.id.rfind("yt_id:", 0) == 0 ? "Videos" : season == 0 ? "Specials" : "Season " + std::to_string(season);
     drawTextCentered(title, x + w / 2, y + 19, TEXT_PRIMARY, m_fontBold);
     if (m_detailSeasons.size() > 1) {
         for (int side : {-1, 1}) {

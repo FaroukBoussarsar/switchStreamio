@@ -11,6 +11,19 @@ extern std::atomic<uint64_t> g_totalNetworkBytes;
 
 static const size_t RING_BUFFER_SIZE = 2 * 1024 * 1024; // 2MB — optimal for Switch memory & multiple concurrent HLS streams
 
+static std::mutex s_problemMutex;
+static std::string s_problem;
+
+std::string CurlStream::problem() {
+    std::lock_guard<std::mutex> lock(s_problemMutex);
+    return s_problem;
+}
+
+void CurlStream::setProblem(const std::string& text) {
+    std::lock_guard<std::mutex> lock(s_problemMutex);
+    s_problem = text;
+}
+
 CurlStream::CurlStream(const std::string& url, const std::string& headers)
     : m_url(url), m_headers(headers), m_buffer(RING_BUFFER_SIZE) {
     
@@ -34,6 +47,9 @@ void CurlStream::startThread(int64_t offset) {
         m_error = false;
         m_stop = false;
         m_position = offset;
+        m_offset = offset;
+        m_status = 0;
+        m_skip = 0;
     }
 
     m_thread = std::thread(&CurlStream::curlThreadFunc, this, offset);
@@ -88,51 +104,41 @@ size_t CurlStream::headerCallback(char* buffer, size_t size, size_t nitems, void
         line.pop_back();
     }
 
-    if (line.size() >= 14) {
-        std::string low = line;
-        for (char& c : low) c = (char)tolower((unsigned char)c);
-        if (low.rfind("http/", 0) == 0) {
-            size_t sp = line.find(' ');
-            if (sp != std::string::npos) {
-                int code = atoi(line.c_str() + sp + 1);
-                if (code >= 400) {
-                    std::unique_lock<std::mutex> lock(self->m_mutex);
-                    self->m_error = true;
-                    self->m_bufferCount = 0;
-                    self->m_stop = true;
-                    self->m_cv_read.notify_all();
-                    printf("[CurlStream] HTTP error status %d for %s - aborting\n", code, self->m_url.c_str());
-                    return total;
-                }
-            }
-        } else if (low.rfind("content-length:", 0) == 0) {
-            size_t col = line.find(':');
-            if (col != std::string::npos) {
-                const char* val = line.c_str() + col + 1;
-                while (*val == ' ' || *val == '\t') val++;
-                char* endp = nullptr;
-                long long len = strtoll(val, &endp, 10);
-                if (endp != val && len > 0) {
-                    std::unique_lock<std::mutex> lock(self->m_mutex);
-                    if (self->m_totalSize <= 0) {
-                        self->m_totalSize = self->m_position + (int64_t)len;
-                    }
-                }
-            }
-        } else if (low.rfind("content-range:", 0) == 0) {
-            // e.g. bytes 1000-264327/264328
-            size_t slash = line.find('/');
-            if (slash != std::string::npos) {
-                const char* val = line.c_str() + slash + 1;
-                while (*val == ' ' || *val == '\t') val++;
-                char* endp = nullptr;
-                long long tot = strtoll(val, &endp, 10);
-                if (endp != val && tot > 0) {
-                    std::unique_lock<std::mutex> lock(self->m_mutex);
-                    self->m_totalSize = (int64_t)tot;
-                }
-            }
+    std::string low = line;
+    for (char& c : low) c = (char)tolower((unsigned char)c);
+    const size_t colon = line.find(':');
+    std::string value = colon == std::string::npos ? "" : low.substr(colon + 1);
+    value.erase(0, value.find_first_not_of(" \t"));
+
+    std::unique_lock<std::mutex> lock(self->m_mutex);
+    if (low.rfind("http/", 0) == 0) {
+        // One status line per answer: redirects come first, and their headers describe the redirect page, not the file
+        const size_t sp = line.find(' ');
+        self->m_status = sp == std::string::npos ? 0 : atoi(line.c_str() + sp + 1);
+        self->m_skip = 0;
+        if (self->m_status >= 400) {
+            setProblem("The server refused this link (error " + std::to_string(self->m_status) + ")");
+            printf("[CurlStream] HTTP error status %d for %s - aborting\n", self->m_status, self->m_url.c_str());
+            self->m_error = true;
+            self->m_bufferCount = 0;
+            self->m_stop = true;
+            self->m_cv_read.notify_all();
+        } else if (self->m_status == 200 && self->m_offset > 0) {
+            self->m_skip = self->m_offset; // the server ignored the range and sends the file from its start
         }
+    } else if (self->m_status < 200 || self->m_status >= 300) {
+        return total;
+    } else if (low.rfind("content-length:", 0) == 0) {
+        const long long len = strtoll(value.c_str(), nullptr, 10);
+        if (len > 0 && self->m_totalSize <= 0) self->m_totalSize = len + (self->m_status == 206 ? self->m_offset : 0);
+    } else if (low.rfind("content-range:", 0) == 0) {
+        // e.g. bytes 1000-264327/264328
+        const size_t slash = value.find('/');
+        const long long tot = slash == std::string::npos ? 0 : strtoll(value.c_str() + slash + 1, nullptr, 10);
+        if (tot > 0) self->m_totalSize = tot;
+    } else if (low.rfind("content-type:", 0) == 0) {
+        // Kept only as an explanation: some servers mislabel real videos
+        if (value.rfind("text/html", 0) == 0) setProblem("This link opens a web page instead of a video");
     }
     return total;
 }
@@ -149,7 +155,8 @@ size_t CurlStream::writeCallback(char* ptr, size_t size, size_t nmemb, void* use
     }
 
     size_t totalBytes = size * nmemb;
-    size_t bytesWritten = 0;
+    size_t bytesWritten = (size_t)std::min<int64_t>(self->m_skip, (int64_t)totalBytes);
+    self->m_skip -= (int64_t)bytesWritten;
 
     while (bytesWritten < totalBytes) {
         std::unique_lock<std::mutex> lock(self->m_mutex);
@@ -272,6 +279,7 @@ void CurlStream::curlThreadFunc(int64_t offset) {
         std::unique_lock<std::mutex> lock(m_mutex);
         if (res != CURLE_OK && res != CURLE_WRITE_ERROR) {
             printf("[CurlStream] curl_easy_perform failed: %s\n", curl_easy_strerror(res));
+            if (!m_stop) setProblem(std::string("Could not load the video: ") + curl_easy_strerror(res));
             m_error = true;
         } else if (httpCode >= 400) {
             printf("[CurlStream] HTTP error %ld for URL: %.80s...\n", httpCode, m_url.c_str());
@@ -282,7 +290,7 @@ void CurlStream::curlThreadFunc(int64_t offset) {
         } else {
             m_eof = true;
             if (m_totalSize == -1 && totalLen > 0) {
-                m_totalSize = offset + (int64_t)totalLen;
+                m_totalSize = (httpCode == 206 ? offset : 0) + (int64_t)totalLen;
             }
         }
         m_cv_read.notify_all();

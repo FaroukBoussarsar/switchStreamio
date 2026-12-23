@@ -116,6 +116,7 @@ struct Stream {
     std::string ytId;          // YouTube video ID
     std::string infoHash;      // torrent info hash
     int fileIdx = -1;          // file index in torrent
+    std::string trackers;      // the addon's own trackers, as "&tr=..." magnet parameters
     std::string externalUrl;   // open in external app
     std::string name;          // display name (e.g. "1080p")
     std::string title;         // secondary text

@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 #define MAX_TRACKERS 32
-#define MAX_FILES 256
+#define MAX_FILES 2048
 
 // One file within the torrent, with its byte offset in the concatenated piece
 // layout (offset 0 for single-file torrents).
@@ -39,6 +39,11 @@ typedef struct {
 
 // Index of the largest file (typically the video). -1 if none.
 int torrent_largest_file(const torrent_meta *t);
+
+// The file to play: `wanted` (an addon's file index, -1 = unknown) when it is a
+// video, else the largest video, else the largest file. -1 if there is nothing
+// playable (no files, or only archives).
+int torrent_pick_file(const torrent_meta *t, int wanted);
 
 // Length of a given piece (the last one is usually short).
 int64_t torrent_piece_len(const torrent_meta *t, int64_t index);

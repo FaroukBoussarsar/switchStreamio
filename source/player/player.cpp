@@ -374,6 +374,7 @@ void Player::play(const std::string& url, const std::string& headers, const std:
     m_fileLoaded.store(false);
     m_hasError.store(false);
     m_errorMessage.clear();
+    CurlStream::setProblem("");
     m_finished = false;
 
     // For torrent streams, start paused so demuxer cache fills before unpausing
@@ -613,6 +614,9 @@ void Player::update() {
                     m_hasError.store(true);
                     const char* errStr = mpv_error_string(end->error);
                     m_errorMessage = errStr ? errStr : "Playback decode error";
+                    // "unrecognized file format" is all mpv can say about a dead link: prefer the real reason
+                    const std::string problem = CurlStream::problem();
+                    if (!problem.empty()) m_errorMessage = problem;
                     printf("[Player] Playback error encountered: %s\n", m_errorMessage.c_str());
                 } else if (end->reason == MPV_END_FILE_REASON_EOF && !isActualEOF) {
                     // Premature EOF midway through stream (e.g. socket dropout, slow seeders, or demuxer starved)

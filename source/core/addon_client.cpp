@@ -755,7 +755,13 @@ bool AddonClient::fetchStreams(const AddonManifest& addon,
                         stream.url         = getString(s, "url");
                         stream.ytId        = getString(s, "ytId");
                         stream.infoHash    = getString(s, "infoHash");
+                        int trackers = 0;
                         stream.fileIdx     = getInt(s, "fileIdx", -1);
+                        for (const auto& source : getStringArray(s, "sources")) {
+                            if (source.rfind("tracker:", 0) != 0) continue; // the others are DHT hints
+                            stream.trackers += "&tr=" + encodeSegment(source.substr(8));
+                            if (++trackers == 15) break;
+                        }
                         stream.externalUrl = getString(s, "externalUrl");
                         stream.name        = getString(s, "name");
                         stream.title       = getString(s, "title");

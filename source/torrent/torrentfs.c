@@ -1389,10 +1389,9 @@ torrentfs *torrentfs_open_file(const char *source, const char *cache_path,
         return NULL;
     }
 
-    int fi = file_index;
-    if (fi < 0 || fi >= t->meta.file_count) fi = torrent_largest_file(&t->meta);
+    int fi = torrent_pick_file(&t->meta, file_index);
     if (fi < 0) {
-        snprintf(err, errlen, "torrent has no files");
+        snprintf(err, errlen, "This torrent has no playable video");
         torrent_unload(&t->meta);
         free(t);
         return NULL;
@@ -1584,6 +1583,7 @@ int64_t torrentfs_read(torrentfs *tfs, int64_t offset, char *buf, int64_t nbytes
     int64_t plen      = tfs->meta.piece_len;
     int64_t first     = abs / plen;
 
+again:
     while (!tfs->stop && !have_piece(tfs, first))
         svcSleepThread(20000000ULL);  // 20 ms
     if (tfs->stop) return -1;
@@ -1609,6 +1609,13 @@ int64_t torrentfs_read(torrentfs *tfs, int64_t offset, char *buf, int64_t nbytes
     // fd-backed read path is a genuine SD access.
     if (!tfs->ram_mode) lat_add(tfs, LAT_RD, lt0);
     mutexUnlock(&tfs->cache_lock);
+
+    // The piece was evicted between the check and the copy. Returning 0 would tell
+    // mpv the file ends here, so wait until it has been fetched again.
+    if (got == 0 && tfs->ram_mode) {
+        svcSleepThread(20000000ULL);
+        goto again;
+    }
 
     // Racy on purpose: diagnostic counter on the mpv thread.
     if ((int64_t)got < can_read) ((torrentfs *)tfs)->st_cache_rd_short++;
