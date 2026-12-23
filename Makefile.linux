@@ -3,7 +3,8 @@
 # ─────────────────────────────────────────────
 
 CXX = g++
-CXXFLAGS = -std=c++17 -O2 -Wall -fno-rtti -fno-exceptions -Iinclude
+APP_VERSION := $(shell sed -n "s/^APP_VERSION := //p" Makefile)
+CXXFLAGS = -std=c++17 -O2 -Wall -fno-rtti -fno-exceptions -Iinclude -DAPP_VERSION=\"$(APP_VERSION)\"
 LIBS = -lSDL2 -lSDL2_ttf -lSDL2_image -lcurl -lmpv
 
 # Source files

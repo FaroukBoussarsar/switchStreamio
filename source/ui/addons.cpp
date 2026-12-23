@@ -400,6 +400,7 @@ void App::runCacheCleanup() {
     }
     if (m_clearHistory) {
         std::remove(LIB_FILE);
+        std::remove((std::string(LIB_FILE) + ".bak").c_str()); // else the backup would bring it back
         m_library = Library();
         m_libraryDirty = true;
         m_homeDisplayDirty = true;
@@ -422,6 +423,9 @@ void App::renderSettings() {
     }
     m_scroll.reveal((float)selectedTop - 8, (float)selectedTop + height(settings[m_settingsIndex]) + 8, (float)viewH);
     m_scroll.tick((float)total + 8, (float)viewH);
+
+    const std::string version = "Version " APP_VERSION;
+    drawText(version, CONTENT_R - textWidth(version, m_fontSmall), 30, TEXT_SECONDARY, m_fontSmall);
 
     setClip(x - 6, top, w + 12, viewH);
     int y = top + 8 - (int)m_scroll.pos;

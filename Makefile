@@ -10,7 +10,7 @@ endif
 # --- Application Metadata for NACP ---
 APP_TITLE   := SwitchStream
 APP_AUTHOR  := GoldenDragon
-APP_VERSION := 2.0.0
+APP_VERSION := 2.1.0
 
 TOPDIR ?= $(CURDIR)
 include $(DEVKITPRO)/libnx/switch_rules
@@ -36,7 +36,7 @@ ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS	:=	-g -Wall -O2 -ffunction-sections \
 			$(ARCH) $(DEFINES)
 
-CFLAGS	+=	$(INCLUDE) -D__SWITCH__ -DUSE_RAPIDJSON -DPOSIX -D_GNU_SOURCE
+CFLAGS	+=	$(INCLUDE) -D__SWITCH__ -DUSE_RAPIDJSON -DPOSIX -D_GNU_SOURCE -DAPP_VERSION=\"$(APP_VERSION)\"
 
 CXXFLAGS	:= $(CFLAGS) -std=c++17 -fno-rtti -fno-exceptions
 
